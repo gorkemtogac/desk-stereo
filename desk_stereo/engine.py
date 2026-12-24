@@ -85,7 +85,7 @@ def measure_speaker_audio(device, source, result_queue, internal_mic=False):
             recording.append(capture.read(480))
         result_queue.put(speakers.analyze(np.concatenate(recording),plan,internal_mic=internal_mic))
     except Exception as error:
-        result_queue.put({'kind':'speakers','valid':False,'reason':str(error),'message':str(error)+' Eski ayar korundu.'})
+        result_queue.put({'kind':'speakers','valid':False,'reason':str(error),'message':str(error)+' Previous settings kept.'})
     finally:
         capture.close()
 
@@ -107,7 +107,7 @@ class Engine:
         self.routing = Routing(self.directory)
         self.commands, self.events = mp.Queue(), mp.Queue()
         self.worker = None
-        self.status = 'Cihazları seçip Başlat’a basın.'
+        self.status = 'Select devices and press Start.'
         self.dsp_status = {}
         self.calibration = {}
         self.calibration_process = None
@@ -140,7 +140,7 @@ class Engine:
             if self.worker and self.worker.is_alive():
                 return
             if not left or not right or left == right:
-                raise ValueError('İki farklı fiziksel çıkış seçin.')
+                raise ValueError('Select two different physical outputs.')
             try:
                 self.routing.start(left,right)
                 self.commands, self.events = mp.Queue(), mp.Queue()
@@ -152,7 +152,7 @@ class Engine:
                 self.routing.activate()
                 self.devices = {'left':left,'right':right}
                 self._save()
-                self.status = 'Desk Stereo hazır.'
+                self.status = 'Desk Stereo is ready.'
             except Exception:
                 self.stop()
                 raise
@@ -168,14 +168,14 @@ class Engine:
             if self.calibration_process:
                 self.calibration_process = None
                 self.update(self.measure_previous)
-                self.calibration = {'valid':False,'reason':'Ölçüm iptal edildi. Eski ayar korundu.'}
+                self.calibration = {'valid':False,'reason':'Measurement canceled. Previous settings kept.'}
             if self.speaker_process:
                 if self.speaker_process.is_alive():
                     self.speaker_process.terminate()
                     self.speaker_process.join(2)
                 self.speaker_process = None
                 self.update(self.speaker_previous)
-                self.speaker_result = {'kind':'speakers','valid':False,'message':'Hoparlör ölçümü iptal edildi. Eski ayar korundu.'}
+                self.speaker_result = {'kind':'speakers','valid':False,'message':'Speaker measurement canceled. Previous settings kept.'}
             for process in self.tests:
                 if process.is_alive():
                     process.terminate()
@@ -188,7 +188,7 @@ class Engine:
             self.routing.stop()
             if self.player_thread:
                 self.player_thread.join(2)
-            self.status = 'Durduruldu. Önceki ses çıkışına dönüldü.'
+            self.status = 'Stopped. Previous audio output restored.'
 
     def set_profile(self,profile):
         with self.lock:
@@ -219,9 +219,9 @@ class Engine:
 
     def _require_desk(self):
         if not self.worker or not self.worker.is_alive():
-            raise RuntimeError('Önce ses motorunu başlatın.')
+            raise RuntimeError('Start the audio engine first.')
         if self.routing.snapshot().get('profile') != 'desk':
-            raise RuntimeError('Önce Desk Stereo profilini seçin.')
+            raise RuntimeError('Select the Desk Stereo profile first.')
 
     def test(self,mode):
         self._require_desk()
@@ -247,17 +247,17 @@ class Engine:
         sources = self.routing.snapshot().get('sources',[])
         selected = next((s for s in sources if s['name']==source),None)
         if not selected or source.endswith('.monitor') or selected.get('monitor_of_sink') not in (None,4294967295,'4294967295'):
-            raise ValueError('Fiziksel mikrofon seçin. Monitor kaynakları ölçüm için kullanılamaz.')
+            raise ValueError('Select a physical microphone. Monitor sources cannot be used for measurement.')
         if selected.get('mute'):
-            raise ValueError('Seçilen mikrofon sessize alınmış. Sistem ses ayarından mikrofonu açın.')
+            raise ValueError('The selected microphone is muted. Unmute it in system sound settings.')
         if self.calibration_process and self.calibration_process.is_alive():
-            raise RuntimeError('Ölçüm sürüyor.')
+            raise RuntimeError('Measurement in progress.')
         if self.mixer:
             self.mixer.pause(True)
         self.measure_source = source
         self.measure_previous = copy.deepcopy(self.settings)
         self.update({'width':1,'peek':False,'left':{'mute':False,'solo':False},'right':{'mute':False,'solo':False}})
-        self.calibration = {'valid':False,'message':'Ölçülüyor. Diğer uygulamaların sesini durdurun.'}
+        self.calibration = {'valid':False,'message':'Measuring. Pause audio in other apps.'}
         self.calibration_queue = mp.Queue()
         self.calibration_process = mp.Process(target=measure_audio,args=(self.routing.input_name,source,self.calibration_queue),daemon=True)
         self.calibration_process.start()
@@ -267,9 +267,9 @@ class Engine:
         sources = self.routing.snapshot().get('sources',[])
         selected = next((s for s in sources if s['name']==source),None)
         if not selected or source.endswith('.monitor') or selected.get('monitor_of_sink') not in (None,4294967295,'4294967295'):
-            raise ValueError('Fiziksel mikrofon seçin. Monitor kaynakları ölçüm için kullanılamaz.')
+            raise ValueError('Select a physical microphone. Monitor sources cannot be used for measurement.')
         if selected.get('mute'):
-            raise ValueError('Seçilen mikrofon sessize alınmış. Sistem ses ayarından mikrofonu açın.')
+            raise ValueError('The selected microphone is muted. Unmute it in system sound settings.')
         return selected
 
     def measure_speakers(self,source):
@@ -277,7 +277,7 @@ class Engine:
         self._require_desk()
         selected = self._microphone(source)
         if (self.speaker_process and self.speaker_process.is_alive()) or (self.calibration_process and self.calibration_process.is_alive()):
-            raise RuntimeError('Ölçüm sürüyor.')
+            raise RuntimeError('Measurement in progress.')
         if self.mixer:
             self.mixer.pause(True)
         internal = 'internal' in str(selected.get('active_port','')).lower()
@@ -286,7 +286,7 @@ class Engine:
         for side in ('left','right'):
             neutral[side] = {'mute':False,'solo':False,'bypass':True,'highpass_hz':0,'delay_ms':0}
         self.update(neutral)
-        self.speaker_result = {'kind':'speakers','valid':False,'message':'Tarama sesleri çalınıyor (~16 sn). Sessiz olun, mikrofonu oynatmayın.'}
+        self.speaker_result = {'kind':'speakers','valid':False,'message':'Playing sweeps (~16 s). Keep quiet and hold the mic still.'}
         self.speaker_queue = mp.Queue()
         self.speaker_process = mp.Process(target=measure_speaker_audio,args=(self.routing.input_name,source,self.speaker_queue,internal),daemon=True)
         self.speaker_process.start()
@@ -295,7 +295,7 @@ class Engine:
     def apply_speakers(self):
         result = self.speaker_result
         if not result.get('valid'):
-            raise ValueError('Uygulanabilecek güvenilir hoparlör ölçümü yok.')
+            raise ValueError('No reliable speaker measurement to apply.')
         bass = result['bass']
         change = {'bass_to':bass['bass_to'],'crossover_hz':bass['crossover_hz']}
         for side in ('left','right'):
@@ -307,7 +307,7 @@ class Engine:
 
     def apply_calibration(self):
         if not self.calibration.get('valid'):
-            raise ValueError('Uygulanabilecek güvenilir ölçüm yok.')
+            raise ValueError('No reliable measurement to apply.')
         result = self.calibration
         change = {}
         for side in ('left','right'):
@@ -321,9 +321,9 @@ class Engine:
 
     def save_calibration(self,name):
         if not self.calibration.get('valid'):
-            raise ValueError('Önce güvenilir bir ölçüm tamamlayın.')
+            raise ValueError('Complete a reliable measurement first.')
         if not name.strip():
-            raise ValueError('Kalibrasyon adı girin.')
+            raise ValueError('Enter a calibration name.')
         path = self.directory/'calibrations.json'
         saved = json.loads(path.read_text()) if path.exists() else {}
         saved[name] = {'settings':self.settings,'measurement':self.calibration}
@@ -360,10 +360,10 @@ class Engine:
         if self.player_thread:
             self.player_thread.join(2)
             if self.player_thread.is_alive():
-                raise RuntimeError('Önceki oynatıcı kapanıyor, tekrar deneyin.')
-        self.status = 'Parçalar yükleniyor…'
+                raise RuntimeError('Previous player is closing. Try again.')
+        self.status = 'Loading stems…'
         self.mixer = StemMixer.from_directory(directory,original_path=original,rate=48000)
-        self.status = 'Dört parça açıldı. Oynat’a basın.' + (f' {self.mixer.original_error}' if self.mixer.original_error else '')
+        self.status = 'Four stems loaded. Press Play.' + (f' {self.mixer.original_error}' if self.mixer.original_error else '')
         self.player_stop = threading.Event()
         stop = self.player_stop
         def play():
@@ -391,10 +391,10 @@ class Engine:
                                 self.dsp_status = value
                             elif event=='error':
                                 self.stop()
-                                self.status = 'Ses motoru durdu. '+value
+                                self.status = 'Audio engine stopped. '+value
                         if self.worker and not self.worker.is_alive():
                             self.stop()
-                            self.status = 'Ses motoru kapandı, önceki çıkış geri yüklendi.'
+                            self.status = 'Audio engine stopped. Previous output restored.'
                         self.routing.tick()
                     if self.speaker_process:
                         if not self.speaker_queue.empty():
@@ -407,7 +407,7 @@ class Engine:
                             self.speaker_process.join(2)
                             self.speaker_process = None
                             self.update(self.speaker_previous)
-                            self.speaker_result = {'kind':'speakers','valid':False,'message':'Hoparlör ölçümü zaman aşımı. Eski ayar korundu.'}
+                            self.speaker_result = {'kind':'speakers','valid':False,'message':'Speaker measurement timed out. Previous settings kept.'}
                     if self.calibration_process:
                         if not self.calibration_queue.empty():
                             self.calibration = self.calibration_queue.get_nowait()
@@ -419,7 +419,7 @@ class Engine:
                             self.calibration_process.join(2)
                             self.calibration_process = None
                             self.update(self.measure_previous)
-                            self.calibration = {'valid':False,'reason':'Ölçüm zaman aşımı. Eski ayar korundu.'}
+                            self.calibration = {'valid':False,'reason':'Measurement timed out. Previous settings kept.'}
                 except Exception as error:
                     self.status = str(error)
 
@@ -433,7 +433,7 @@ class Engine:
             state['status'] = self.status+' '+state.get('status','')
             state.setdefault('left_device',self.devices['left'])
             state.setdefault('right_device',self.devices['right'])
-            desk_active = bool(state.get('running')) and state.get('profile') == 'desk' and 'Desk Stereo açık' in state['status']
+            desk_active = bool(state.get('running')) and state.get('profile') == 'desk' and 'Desk Stereo is on' in state['status']
         rows = self.now_playing(state.get('input',''), desk_active, state.get('sinks'),
                                 state.get('left_device'), state.get('right_device'))
         song = state['song_eq']
@@ -468,10 +468,10 @@ class Engine:
         from . import server
         with self.lock:
             if self.worker and self.worker.is_alive():
-                raise RuntimeError('Sunucu değiştirmeden önce Durdur ve geri dön düğmesine basın.')
+                raise RuntimeError('Click Stop and restore before switching servers.')
             left = self.devices.get('left') or self.routing.left_device or server.LEFT
             right = self.devices.get('right') or self.routing.right_device or server.RIGHT
-            self.status = 'Ses sunucusu değiştiriliyor, ses birkaç saniye kesilecek…'
+            self.status = 'Switching audio servers. Audio will pause for a few seconds…'
             message = server.switch(target, left, right, log=lambda text: setattr(self, 'status', text))
             self.routing._last_scan = 0
             self.status = message

@@ -25,7 +25,7 @@ class Stream:
         attr = Buffer(block*20, block*4, block*2, block, block)
         self.handle = self.lib.pa_simple_new(None,app_name.encode(),2 if record else 1,device.encode(),b'Desk Stereo internal',C.byref(spec),None,C.byref(attr),C.byref(error))
         if not self.handle:
-            raise RuntimeError(f'Ses akışı açılamadı ({device}), PulseAudio hata {error.value}')
+            raise RuntimeError(f'Could not open audio stream ({device}), PulseAudio error {error.value}')
 
     def read(self, frames):
         samples = np.empty((frames,self.channels),dtype='<f4')
@@ -38,7 +38,7 @@ class Stream:
     def _io(self, method, samples):
         error = C.c_int()
         if getattr(self.lib,'pa_simple_'+method)(self.handle,samples.ctypes.data,samples.nbytes,C.byref(error)) < 0:
-            raise RuntimeError(f'Ses aktarımı başarısız, PulseAudio hata {error.value}')
+            raise RuntimeError(f'Audio transfer failed, PulseAudio error {error.value}')
 
     def close(self):
         if self.handle:

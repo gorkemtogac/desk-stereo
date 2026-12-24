@@ -137,7 +137,7 @@ class OriginalFallbackTests(unittest.TestCase):
                 mixer = StemMixer.from_directory(tmp, original_path=str(bad), rate=48000)
             status = mixer.status()
         self.assertFalse(status['original_available'])
-        self.assertIn('okunamadı', status['original_error'])
+        self.assertIn('Could not read', status['original_error'])
         with self.assertRaises(ValueError):
             mixer.compare_original(True)
 
@@ -151,7 +151,7 @@ class OriginalFallbackTests(unittest.TestCase):
             status = StemMixer.from_directory(tmp, rate=48000).status()
         self.assertTrue(status['original_available'])
 
-    @unittest.skipUnless((Path.home() / '.local/share/desk-stereo/demucs-env/bin/python').exists(), 'Demucs ortamı yok')
+    @unittest.skipUnless((Path.home() / '.local/share/desk-stereo/demucs-env/bin/python').exists(), 'Demucs environment unavailable')
     def test_soundfile_decoder_without_ffmpeg(self):
         import subprocess
         from desk_stereo.stems import read_audio, DECODER_PYTHON

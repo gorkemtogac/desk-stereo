@@ -18,10 +18,10 @@ gi.require_version('Adw', '1')
 gi.require_version('PangoCairo', '1.0')
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango, PangoCairo  # noqa: E402
 
-PROFILES = [('desk', 'Desk Stereo'), ('combined', 'Eski combined'), ('laptop', 'Laptop stereo')]
-TRACKS = [('vocals', 'Vokal'), ('drums', 'Davul'), ('bass', 'Bas'), ('other', 'Diğer')]
-BASS = [('', 'Kapalı'), ('left', 'Laptopa'), ('right', 'Monitöre')]
-STATE_WORDS = {'RUNNING': 'Ses alıyor', 'IDLE': 'Hazır', 'SUSPENDED': 'Bekliyor'}
+PROFILES = [('desk', 'Desk Stereo'), ('combined', 'Combined (legacy)'), ('laptop', 'Laptop stereo')]
+TRACKS = [('vocals', 'Vocals'), ('drums', 'Drums'), ('bass', 'Bass'), ('other', 'Other')]
+BASS = [('', 'Off'), ('left', 'Laptop'), ('right', 'Monitor')]
+STATE_WORDS = {'RUNNING': 'Active', 'IDLE': 'Ready', 'SUSPENDED': 'Standby'}
 
 PALETTE = {
     False: dict(bg='#f4f3ee', paper='#faf9f5', ink='#1c1c1a', ink2='#5a5952', hair='#cfcdc3', desk='#eae8df',
@@ -32,9 +32,9 @@ PALETTE = {
 
 
 def tr_upper(s):
-    """Türkçe büyük harf: i → İ, ı → I (str.upper 'i'yi 'I' yapar). ' · ' sonrası birim olduğu gibi kalır (dB, Hz, ms)."""
+    """Uppercase the label but preserve units such as dB, Hz and ms."""
     head, sep, unit = s.partition(' · ')
-    return head.replace('i', 'İ').replace('ı', 'I').upper() + sep + unit
+    return head.upper() + sep + unit
 
 
 def rgb(hex_color, alpha=1.0):
@@ -294,9 +294,9 @@ class MasaWindow(Adw.ApplicationWindow):
         root.append(self.build_strip())
         root.append(self.stack)
         self.stack.set_vexpand(True)
-        self.stack.add_titled(self.build_stage_page(), 'sahne', 'Sahne').set_icon_name('audio-speakers-symbolic')
-        self.stack.add_titled(self.build_stems_page(), 'enstrumanlar', 'Enstrümanlar').set_icon_name('audio-x-generic-symbolic')
-        self.stack.add_titled(self.build_rider_page(), 'rider', 'Teknik rider').set_icon_name('document-properties-symbolic')
+        self.stack.add_titled(self.build_stage_page(), 'sahne', 'Stage').set_icon_name('audio-speakers-symbolic')
+        self.stack.add_titled(self.build_stems_page(), 'enstrumanlar', 'Instruments').set_icon_name('audio-x-generic-symbolic')
+        self.stack.add_titled(self.build_rider_page(), 'rider', 'Setup').set_icon_name('document-properties-symbolic')
 
         keys = Gtk.EventControllerKey()
         keys.connect('key-pressed', self.on_key, True)
@@ -366,17 +366,17 @@ class MasaWindow(Adw.ApplicationWindow):
     def build_server_menu(self):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=12, margin_bottom=12,
                       margin_start=12, margin_end=12)
-        self.server_detail = self.label('Ses sunucusu okunuyor…', 'dim', wrap=True)
+        self.server_detail = self.label('Checking audio server…', 'dim', wrap=True)
         self.server_detail.set_max_width_chars(34)
-        box.append(self.label('Ses sunucusu', 'section-heading'))
+        box.append(self.label('Audio server', 'section-heading'))
         box.append(self.server_detail)
-        for target, title in (('pulseaudio', 'PulseAudio’ya geç'), ('pipewire', 'PipeWire’a geç')):
+        for target, title in (('pulseaudio', 'Switch to PulseAudio'), ('pipewire', 'Switch to PipeWire')):
             box.append(self.button(title, 'outline', self.confirm_server, target))
         box.append(Gtk.Separator())
-        box.append(self.button('Tanılama raporu', 'outline', lambda: self.stack.set_visible_child_name('rider') or self.diag_expander.set_expanded(True)))
+        box.append(self.button('Diagnostic report', 'outline', lambda: self.stack.set_visible_child_name('rider') or self.diag_expander.set_expanded(True)))
         popover = Gtk.Popover()
         popover.set_child(box)
-        self.server_button = Gtk.MenuButton(label='Sunucu')
+        self.server_button = Gtk.MenuButton(label='Server')
         self.server_button.set_popover(popover)
         self.server_button.add_css_class('flat')
         return self.server_button
@@ -398,14 +398,14 @@ class MasaWindow(Adw.ApplicationWindow):
         spacer = Gtk.Box()
         spacer.set_size_request(14, 1)
         strip.append(spacer)
-        self.start_button = self.button('Başlat', 'ink', self.start)
+        self.start_button = self.button('Start', 'ink', self.start)
         strip.append(self.start_button)
-        self.status = self.label('Ses motoru okunuyor…', 'dim', ellipsize=True)
+        self.status = self.label('Checking audio engine…', 'dim', ellipsize=True)
         self.status.set_hexpand(True)
         self.status.set_margin_start(10)
         strip.append(self.status)
         # Geri dönüş eylemi diğerlerinden boşlukla ayrı durur.
-        self.stop_button = self.button('Durdur ve geri dön', 'outline', self.call, self.engine.stop)
+        self.stop_button = self.button('Stop and restore', 'outline', self.call, self.engine.stop)
         strip.append(self.stop_button)
         self.error_until = 0
         return strip
@@ -436,8 +436,8 @@ class MasaWindow(Adw.ApplicationWindow):
         self.plot.set_draw_func(self.draw_plot)
         left.append(self.plot)
         tests = Gtk.Box(spacing=8, margin_start=18, margin_end=18, margin_bottom=12)
-        tests.append(self.label('Test sesi', 'caps'))
-        for mode, title in (('left', 'SOL'), ('right', 'SAĞ'), ('both', 'İKİSİ'), ('mono', 'MERKEZ MONO')):
+        tests.append(self.label('Test tone', 'caps'))
+        for mode, title in (('left', 'LEFT'), ('right', 'RIGHT'), ('both', 'BOTH'), ('mono', 'MONO CENTER')):
             tests.append(self.button(title, 'tape', self.call, self.engine.test, mode))
         spacer = Gtk.Box(hexpand=True)
         tests.append(spacer)
@@ -455,8 +455,8 @@ class MasaWindow(Adw.ApplicationWindow):
         right.set_hexpand(False)
         head = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, margin_start=18, margin_end=18,
                        margin_top=16, margin_bottom=10)
-        head.append(self.label('Şu an çalanlar', 'plan-heading'))
-        head.append(self.label('Sahneye giren her uygulama bir kanal. Geçtiği yol, sesin hangi çıkıştan çıktığıdır.', 'dim', wrap=True))
+        head.append(self.label('Now playing', 'plan-heading'))
+        head.append(self.label('Each app has its own channel. The route shows where its audio goes.', 'dim', wrap=True))
         right.append(head)
         columns = Gtk.Grid(column_spacing=12)
         columns.add_css_class('inhead')
@@ -483,20 +483,20 @@ class MasaWindow(Adw.ApplicationWindow):
         bottom.add_css_class('bottom-strip')
         grid = Gtk.Grid(column_spacing=14, row_spacing=6)
         grid.set_hexpand(True)
-        self.master = self.slider(grid, 0, 'Ana seviye', 0, 1, .01, lambda v: self.update({'master': v}, 'master'), [])
-        self.width = self.slider(grid, 1, 'Genişlik', 0, 2, .01, lambda v: self.update({'width': v}, 'width'),
-                                 [(0, 'MONO'), (1, 'STEREO'), (2, 'GENİŞ')])
+        self.master = self.slider(grid, 0, 'Master level', 0, 1, .01, lambda v: self.update({'master': v}, 'master'), [])
+        self.width = self.slider(grid, 1, 'Width', 0, 2, .01, lambda v: self.update({'width': v}, 'width'),
+                                 [(0, 'MONO'), (1, 'STEREO'), (2, 'WIDE')])
         bottom.append(grid)
         meter = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, valign=Gtk.Align.CENTER)
-        meter.append(self.label('Çıkış', 'caps'))
-        self.meter = self.label('tepe 0.000 · pay 0.0 dB', 'mono')
+        meter.append(self.label('Output', 'caps'))
+        self.meter = self.label('peak 0.000 · headroom 0.0 dB', 'mono')
         meter.append(self.meter)
         bottom.append(meter)
         self.peek_button = Gtk.Button(valign=Gtk.Align.CENTER)
         self.peek_button.add_css_class('peek')
         inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
-        self.peek_title = self.label('Miksin içine bak', 'peek-title', xalign=.5)
-        self.peek_sub = self.label('basılı tut · F8', 'peek-sub', xalign=.5)
+        self.peek_title = self.label('Hear side signal', 'peek-title', xalign=.5)
+        self.peek_sub = self.label('hold · F8', 'peek-sub', xalign=.5)
         inner.append(self.peek_title)
         inner.append(self.peek_sub)
         self.peek_button.set_child(inner)
@@ -543,9 +543,9 @@ class MasaWindow(Adw.ApplicationWindow):
         return scale, readout
 
     def song_toggle(self):
-        toggle = Gtk.ToggleButton(label='ŞARKIYA GÖRE EQ')
+        toggle = Gtk.ToggleButton(label='SONG-AWARE EQ')
         toggle.add_css_class('tape')
-        toggle.set_tooltip_text('Çalan şarkının türünü bulur, tür profilini iki cihaza uygular.')
+        toggle.set_tooltip_text('Detects the song genre and applies its EQ profile to both devices.')
         toggle.connect('toggled', self.on_song_toggle)
         self.song_toggles.append(toggle)
         return toggle
@@ -565,8 +565,8 @@ class MasaWindow(Adw.ApplicationWindow):
         if enabled == self.peeking:
             return
         self.peeking = enabled
-        self.peek_title.set_text('Yan sinyal dinleniyor' if enabled else 'Miksin içine bak')
-        self.peek_sub.set_text('S = (L − R) / 2' if enabled else 'basılı tut · F8')
+        self.peek_title.set_text('Side signal active' if enabled else 'Hear side signal')
+        self.peek_sub.set_text('S = (L − R) / 2' if enabled else 'hold · F8')
         (self.peek_button.add_css_class if enabled else self.peek_button.remove_css_class)('listening')
         self.exec.update(self.engine, {'peek': enabled})
         self.plot.queue_draw()
@@ -581,7 +581,7 @@ class MasaWindow(Adw.ApplicationWindow):
         if not self.is_active():
             self.set_peek(False)
 
-    INPUT_COLUMNS = (('KANAL', 40, False), ('KAYNAK', 78, False), ('ÇALAN', 140, True), ('DURUM', 74, False), ('GEÇTİĞİ YOL', 150, False))
+    INPUT_COLUMNS = (('CH', 40, False), ('SOURCE', 78, False), ('TRACK', 140, True), ('STATE', 74, False), ('ROUTE', 150, False))
 
     def render_inputs(self, rows):
         signature = json.dumps(rows, sort_keys=True, default=str)
@@ -641,14 +641,14 @@ class MasaWindow(Adw.ApplicationWindow):
             cell(self.label(str(number), 'caps'), 0, grid)
             if number == len(rows) + 1:
                 cell(self.label('', 'dim'), 1, grid)
-                cell(self.label('Boş kanal — çalan bir uygulama burada görünür.' if not rows else '', 'dim', ellipsize=True), 2, grid)
+                cell(self.label('Empty channel — apps appear here when they play audio.' if not rows else '', 'dim', ellipsize=True), 2, grid)
             self.inputs.append(grid)
-        self.input_note.set_text('İşaretli kanal masa düzeninin dışında çalıyor; başka bir program onu taşımış olabilir. '
-                                 'Desk Stereo profilini yeniden seçin.' if any(r['warning'] for r in rows) else '')
+        self.input_note.set_text('The marked channel is playing outside Desk Stereo. Another app may have moved it. '
+                                 'Select the Desk Stereo profile again.' if any(r['warning'] for r in rows) else '')
 
     # ---------- sahne planı çizimi ----------
     def on_tick(self, widget, clock):
-        playing = any(r.get('state') == 'Çalıyor' for r in self.state.get('now_playing') or [])
+        playing = any(r.get('state') == 'Playing' for r in self.state.get('now_playing') or [])
         if playing and Gtk.Settings.get_default().get_property('gtk-enable-animations'):
             self.flow = (clock.get_frame_time() / 1e6) * 22
             widget.queue_draw()
@@ -672,8 +672,8 @@ class MasaWindow(Adw.ApplicationWindow):
         cr.move_to(tbx, tby + 26)
         cr.line_to(tbx + tb_w, tby + 26)
         cr.stroke()
-        text(cr, 'SAHNE PLANI · DESK STEREO', tbx + 10, tby + 5, 10, p['ink'], family='Ubuntu Condensed')
-        server = st.get('server_name') or 'ses sunucusu bulunamadı'
+        text(cr, 'STAGE PLAN · DESK STEREO', tbx + 10, tby + 5, 10, p['ink'], family='Ubuntu Condensed')
+        server = st.get('server_name') or 'audio server not found'
         text(cr, f'48 kHz · {server}', tbx + 10, tby + 31, 9, p['ink2'], family='Ubuntu Mono', max_width=tb_w - 20)
 
         running = bool(st.get('running'))
@@ -693,7 +693,7 @@ class MasaWindow(Adw.ApplicationWindow):
         cr.set_line_width(1.4)
         cr.rectangle(desk_x0, desk_y, desk_x1 - desk_x0, 74)
         cr.stroke()
-        text(cr, 'MASA', (desk_x0 + desk_x1) / 2, desk_y + 76, 9, p['ink2'], family='Ubuntu Condensed', align='center')
+        text(cr, 'DESK', (desk_x0 + desk_x1) / 2, desk_y + 76, 9, p['ink2'], family='Ubuntu Condensed', align='center')
 
         lx, rx = desk_x0 + 110, desk_x1 - 110
         dev_y = desk_y + 37
@@ -741,7 +741,7 @@ class MasaWindow(Adw.ApplicationWindow):
         cr.stroke()
         cr.arc(chair_x, chair_y + 2, 24, math.radians(30), math.radians(150))
         cr.stroke()
-        text(cr, 'DİNLEME NOKTASI', chair_x, chair_y + 30, 9.5, p['ink2'], family='Ubuntu Condensed', align='center')
+        text(cr, 'LISTENING POSITION', chair_x, chair_y + 30, 9.5, p['ink2'], family='Ubuntu Condensed', align='center')
 
         # Ölçü çizgileri: cihazdan dinleyiciye, üzerinde canlı gecikme/seviye
         for side, x in (('left', lx), ('right', rx)):
@@ -759,9 +759,9 @@ class MasaWindow(Adw.ApplicationWindow):
                  align='right' if side == 'left' else 'left', knockout=p['bg'])
 
         # Cihaz etiketleri
-        for x, title, name in ((lx, 'SOL • LAPTOP', left_name), (rx, 'SAĞ • MONİTÖR', right_name)):
+        for x, title, name in ((lx, 'LEFT • LAPTOP', left_name), (rx, 'RIGHT • MONITOR', right_name)):
             state = sinks.get(name, {}).get('state')
-            word = STATE_WORDS.get(state, 'Bağlı değil' if name and name not in sinks else (state or 'Seçilmedi'))
+            word = STATE_WORDS.get(state, 'Disconnected' if name and name not in sinks else (state or 'Not selected'))
             text(cr, title, x, desk_y + 90, 11.5, p['ink'], family='Ubuntu Condensed', align='center')
             text(cr, name or '—', x, desk_y + 108, 8.5, p['ink2'], family='Ubuntu Mono', align='center',
                  max_width=max(250, (rx - lx) - 20), middle=True)
@@ -781,9 +781,9 @@ class MasaWindow(Adw.ApplicationWindow):
         cr.set_dash([])
         text(cr, 'DESK STEREO DSP', w / 2, by + 5, 10.5, p['ink'], family='Ubuntu Condensed', align='center')
         if running:
-            sub, family = ('yan sinyal' if peek else f"genişlik {settings.get('width', 1):.2f}"), 'Ubuntu Mono'
+            sub, family = ('side signal' if peek else f"width {settings.get('width', 1):.2f}"), 'Ubuntu Mono'
         else:
-            sub, family = 'kapalı · Başlat’a basın', 'Ubuntu'
+            sub, family = 'off · press Start', 'Ubuntu'
         text(cr, sub, w / 2, by + 25, 9, p['ink'] if (peek and running) else p['ink2'], family=family, align='center')
         dim = .28 if peek else 1.0  # dinlerken orta (mono) kablolar söner
 
@@ -801,8 +801,8 @@ class MasaWindow(Adw.ApplicationWindow):
             cr.stroke()
             cr.set_dash([])
 
-        desk_route = running and profile == 'desk' and 'Desk Stereo açık' in (st.get('status') or '')
-        any_flow = any(r.get('on_desk') and r.get('state') == 'Çalıyor' for r in st.get('now_playing') or [])
+        desk_route = running and profile == 'desk' and 'Desk Stereo is on' in (st.get('status') or '')
+        any_flow = any(r.get('on_desk') and r.get('state') == 'Playing' for r in st.get('now_playing') or [])
         # DSP'den cihazlara: L → laptop (L,L), R → monitör (R,R)
         if desk_route:
             for x, lab in ((lx, 'L → L+L'), (rx, 'R → R+R')):
@@ -823,7 +823,7 @@ class MasaWindow(Adw.ApplicationWindow):
             cr.rectangle(cx, cy, cw, ch)
             cr.stroke()
             cr.set_dash([])
-            text(cr, 'COMBINED · iki cihaza kopya', cx + cw / 2, cy + 9, 9, p['ink2'], family='Ubuntu Condensed', align='center')
+            text(cr, 'COMBINED · both devices', cx + cw / 2, cy + 9, 9, p['ink2'], family='Ubuntu Condensed', align='center')
             for j, x in enumerate((lx, rx)):
                 drop = x + (40 if x < w / 2 else -40)
                 run_y = desk_y - 12 + 5 * j
@@ -836,7 +836,7 @@ class MasaWindow(Adw.ApplicationWindow):
         for i, row in enumerate(shown):
             x = w * .30 + (w * .40) * ((i + .5) / span)
             y0 = m + 18
-            flowing = row.get('state') == 'Çalıyor'
+            flowing = row.get('state') == 'Playing'
             route = row.get('route', '')
             if row.get('on_desk'):
                 target = (w / 2 + (i - (span - 1) / 2) * 14, by)
@@ -845,9 +845,9 @@ class MasaWindow(Adw.ApplicationWindow):
                 cx, cy, cw, ch = combined_box
                 target = (cx + 20 + 12 * i, cy)
                 color = p['warn'] if row.get('warning') else p['ink2']
-            elif route == 'Yalnız laptop':
+            elif route == 'Laptop only':
                 target, color = (lx + 30, dev_y - 30), p['warn'] if row.get('warning') else p['ink2']
-            elif route == 'Yalnız monitör':
+            elif route == 'Monitor only':
                 target, color = (rx - 30, dev_y - 30), p['warn'] if row.get('warning') else p['ink2']
             else:
                 target, color = (x, by - 20), p['ink2']
@@ -856,7 +856,7 @@ class MasaWindow(Adw.ApplicationWindow):
             tape_mark(cr, x, y0 + 11, str(i + 1), p, w=26, warn=row.get('warning'))
             text(cr, row.get('app', ''), x, y0 + 24, 9.5, p['ink'], family='Ubuntu Condensed', align='center', max_width=110)
         if not shown:
-            text(cr, 'Giriş yok — çalan uygulama sahneye kablo olarak girer.', w / 2, m + 22, 10, p['ink2'], align='center')
+            text(cr, 'No input — apps appear as cables when they play audio.', w / 2, m + 22, 10, p['ink2'], align='center')
 
         # Miksin içine bak: yan sinyal yolu masanın üstünde, iki cihazın arasında (başka hiçbir öğe orayı kullanmaz)
         if peek:
@@ -881,7 +881,7 @@ class MasaWindow(Adw.ApplicationWindow):
                 cr.move_to(x, dev_y - 6)
                 cr.line_to(x + 8 * direction, dev_y - 1)
                 cr.stroke()
-            note = 'S = (L − R) / 2 · iki cihazda yan sinyal' if live else 'Yan sinyal · motor kapalı, önce Başlat’a basın'
+            note = 'S = (L − R) / 2 · side signal on both devices' if live else 'Side signal · engine off, press Start first'
             # Yazı mürekkep renginde (açık temada sarı zeminde okunmaz); bant rengi yalnız çizgi ve oklarda.
             text(cr, note, (x0 + x1) / 2, dev_y + 2, 9.5, p['ink'] if live else p['ink2'], family='Ubuntu Condensed',
                  align='center', max_width=x1 - x0 - 10, wrap=True)
@@ -891,18 +891,18 @@ class MasaWindow(Adw.ApplicationWindow):
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         prep = Gtk.Box(spacing=8)
         prep.add_css_class('strip')
-        prep.append(self.label('Hazırlık', 'caps'))
-        self.demucs_install = self.button('Demucs kur', 'outline', self.call, self.engine.separation.install)
-        self.demucs_model = self.button('Modeli indir', 'outline', self.call, self.engine.separation.download_model)
+        prep.append(self.label('Setup', 'caps'))
+        self.demucs_install = self.button('Install Demucs', 'outline', self.call, self.engine.separation.install)
+        self.demucs_model = self.button('Download model', 'outline', self.call, self.engine.separation.download_model)
         prep.append(self.demucs_install)
         prep.append(self.demucs_model)
-        prep.append(self.button('Şarkı seç ve ayır', 'ink', self.choose_file))
-        self.open_button = self.button('Hazır parçaları aç', 'outline', self.open_stems)
+        prep.append(self.button('Select and split song', 'ink', self.choose_file))
+        self.open_button = self.button('Open stems', 'outline', self.open_stems)
         prep.append(self.open_button)
-        self.cancel_button = self.button('İptal', 'outline', self.engine.separation.cancel)
+        self.cancel_button = self.button('Cancel', 'outline', self.engine.separation.cancel)
         prep.append(self.cancel_button)
         info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, hexpand=True, margin_start=12)
-        self.job_text = self.label('Demucs isteğe bağlıdır; ilk sekiz özellik onsuz çalışır.', 'dim', ellipsize=True)
+        self.job_text = self.label('Demucs is optional. The first eight features work without it.', 'dim', ellipsize=True)
         self.progress = Gtk.ProgressBar()
         info.append(self.job_text)
         info.append(self.progress)
@@ -925,8 +925,8 @@ class MasaWindow(Adw.ApplicationWindow):
         side.set_size_request(420, -1)
         side.set_hexpand(False)
         head = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, margin_start=18, margin_end=18, margin_top=16, margin_bottom=10)
-        head.append(self.label('Parçalar', 'plan-heading'))
-        head.append(self.label('Bandı sahnede sürükleyin: sağa-sola yer, öne-arkaya seviye. Gitar çoğunlukla Diğer’dedir.', 'dim', wrap=True))
+        head.append(self.label('Stems', 'plan-heading'))
+        head.append(self.label('Drag left or right to pan, forward or back to adjust level. Guitar is usually in Other.', 'dim', wrap=True))
         side.append(head)
         side.append(self.hairline())
         self.track_widgets = {}
@@ -937,7 +937,7 @@ class MasaWindow(Adw.ApplicationWindow):
             readout = self.label('—', 'mono', xalign=1)
             readout.set_hexpand(True)
             row.attach(readout, 1, 0, 1, 1)
-            mute = Gtk.ToggleButton(label='SESSİZ')
+            mute = Gtk.ToggleButton(label='MUTE')
             solo = Gtk.ToggleButton(label='SOLO')
             for t, key in ((mute, 'mute'), (solo, 'solo')):
                 t.add_css_class('tape')
@@ -948,9 +948,9 @@ class MasaWindow(Adw.ApplicationWindow):
             side.append(row)
         transport = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_start=18, margin_end=18, margin_top=14)
         buttons = Gtk.Box(spacing=8)
-        self.play_button = self.button('Oynat', 'ink', self.toggle_play)
+        self.play_button = self.button('Play', 'ink', self.toggle_play)
         buttons.append(self.play_button)
-        self.compare = Gtk.ToggleButton(label='ORİJİNALİ DİNLE')
+        self.compare = Gtk.ToggleButton(label='HEAR ORIGINAL')
         self.compare.add_css_class('tape')
         self.compare.connect('toggled', lambda b: self.syncing or self.mix('compare_original', b.get_active()))
         buttons.append(self.compare)
@@ -972,7 +972,7 @@ class MasaWindow(Adw.ApplicationWindow):
         # SOLO/SESSİZ ve sahnede sürükleme ayarları adlandırılmış argümanla gelir (solo=True, pan=…).
         mixer = getattr(self.engine, 'mixer', None)
         if mixer is None:
-            self.show_error('Önce ayrılmış dört parçayı açın.')
+            self.show_error('Open all four stems first.')
             return
         try:
             getattr(mixer, method)(*args, **kwargs)
@@ -993,22 +993,22 @@ class MasaWindow(Adw.ApplicationWindow):
     def toggle_play(self):
         mixer = getattr(self.engine, 'mixer', None)
         if mixer is None:
-            self.show_error('Önce ayrılmış dört parçayı açın.')
+            self.show_error('Open all four stems first.')
             return
         playing = mixer.status().get('paused')  # duraklatılmışsa şimdi çalacak
         self.mix('pause', not playing)
         # Yazı basıldığı anda değişir; bir sonraki yenilemeyi beklemek ikinci basışa (= tekrar duraklatma) yol açıyordu.
-        self.play_button.set_label('Duraklat' if playing else 'Oynat')
-        self.job_text.set_text('Parçalar çalıyor.' if playing else 'Duraklatıldı.')
+        self.play_button.set_label('Pause' if playing else 'Play')
+        self.job_text.set_text('Playing stems.' if playing else 'Paused.')
 
     def on_track_toggle(self, button, name, key):
         if not self.syncing:
             self.mix('set_track', name, **{key: button.get_active()})
 
     def choose_file(self):
-        dialog = Gtk.FileChooserNative.new('Yerel şarkı seç', self, Gtk.FileChooserAction.OPEN, 'Ayır', 'Vazgeç')
+        dialog = Gtk.FileChooserNative.new('Select a local song', self, Gtk.FileChooserAction.OPEN, 'Split', 'Cancel')
         audio = Gtk.FileFilter()
-        audio.set_name('Ses dosyaları')
+        audio.set_name('Audio files')
         for pattern in ('*.wav', '*.flac', '*.mp3', '*.ogg', '*.m4a'):
             audio.add_pattern(pattern)
         dialog.add_filter(audio)
@@ -1025,9 +1025,9 @@ class MasaWindow(Adw.ApplicationWindow):
     def open_stems(self):
         output = (self.state.get('stems') or {}).get('output_dir') or self.engine.latest_stems()[0]
         if not output:
-            self.show_error('Hazır parça yok. Önce bir şarkı seçip ayırın.')
+            self.show_error('No stems yet. Select and split a song first.')
             return
-        self.job_text.set_text('Parçalar yükleniyor… (uzun şarkılarda birkaç saniye sürer)')
+        self.job_text.set_text('Loading stems… (long songs may take a few seconds)')
         self.call(self.engine.play_stems, output, getattr(self, 'original', None))
 
     def stage_geometry(self, w, h):
@@ -1069,19 +1069,19 @@ class MasaWindow(Adw.ApplicationWindow):
         cr.move_to(sx, sy + sh)
         cr.line_to(sx + sw, sy + sh)
         cr.stroke()
-        text(cr, 'SAHNE ÖNÜ · DİNLEYİCİ', sx + sw / 2, sy + sh + 10, 10, p['ink2'], family='Ubuntu Condensed', align='center')
-        text(cr, 'SOL • LAPTOP', sx, sy - 22, 11, p['ink'], family='Ubuntu Condensed')
-        text(cr, 'SAĞ • MONİTÖR', sx + sw, sy - 22, 11, p['ink'], family='Ubuntu Condensed', align='right')
-        text(cr, 'ARKA · sessiz', sx + 8, sy + 6, 9, p['ink2'], family='Ubuntu Condensed')
-        text(cr, 'ÖN · yüksek', sx + 8, sy + sh - 20, 9, p['ink2'], family='Ubuntu Condensed')
+        text(cr, 'FRONT · LISTENER', sx + sw / 2, sy + sh + 10, 10, p['ink2'], family='Ubuntu Condensed', align='center')
+        text(cr, 'LEFT • LAPTOP', sx, sy - 22, 11, p['ink'], family='Ubuntu Condensed')
+        text(cr, 'RIGHT • MONITOR', sx + sw, sy - 22, 11, p['ink'], family='Ubuntu Condensed', align='right')
+        text(cr, 'BACK · soft', sx + 8, sy + 6, 9, p['ink2'], family='Ubuntu Condensed')
+        text(cr, 'FRONT · loud', sx + 8, sy + sh - 20, 9, p['ink2'], family='Ubuntu Condensed')
 
         if mixer is None:
             # Parçalar açılınca bantların konacağı yerler (örnek dizilim, gerçek konum değil)
             for (_, title), pan in zip(TRACKS, (-.55, -.18, .18, .55)):
                 tape_mark(cr, sx + sw * (pan + 1) / 2, sy + sh * .30, title.upper(), p, w=86, ghost=True)
-            text(cr, 'Sahne boş.', sx + sw / 2, sy + sh / 2 - 30, 15, p['ink'], bold=True, align='center')
-            text(cr, 'Yerel bir şarkıyı ayırıp “Hazır parçaları aç”a basın; vokal, davul, bas ve diğer '
-                     'bant işaretleri olarak buraya konur.', sx + sw / 2, sy + sh / 2, 10.5, p['ink2'],
+            text(cr, 'Stage empty.', sx + sw / 2, sy + sh / 2 - 30, 15, p['ink'], bold=True, align='center')
+            text(cr, 'Split a song and click “Open stems” '
+                     'to see each stem on stage.', sx + sw / 2, sy + sh / 2, 10.5, p['ink2'],
                  align='center', max_width=min(520, sw - 40), wrap=True)
             return
         status = mixer.status()
@@ -1096,7 +1096,7 @@ class MasaWindow(Adw.ApplicationWindow):
             tape_mark(cr, x, y, title.upper(), p, w=86, lifted=lifted, ghost=not audible)
             text(cr, f"{controls.get('pan', 0):+.2f}  ×{controls.get('gain', 1):.2f}", x, y + 14, 8.5, p['ink2'],
                  family='Ubuntu Mono', align='center')
-        text(cr, 'ORİJİNAL KAYIT ÇALIYOR' if status.get('original') else '', sx + sw - 8, sy + 6, 9.5, p['cable'],
+        text(cr, 'PLAYING ORIGINAL' if status.get('original') else '', sx + sw - 8, sy + 6, 9.5, p['cable'],
              family='Ubuntu Condensed', align='right')
 
     def stage_drag_begin(self, gesture, x, y):
@@ -1153,9 +1153,9 @@ class MasaWindow(Adw.ApplicationWindow):
             return body
 
         # Cihazlar
-        body = section('Cihazlar', 'Hangi fiziksel çıkışın sol, hangisinin sağ olduğu. Değişiklik bir sonraki Başlat’ta geçerli olur.')
+        body = section('Devices', 'Choose the left and right outputs. Changes take effect next time you press Start.')
         self.device_drops, self.device_names, self.chosen = {}, [], {}
-        for side, title in (('left', 'Sol • Laptop'), ('right', 'Sağ • Monitör')):
+        for side, title in (('left', 'Left • Laptop'), ('right', 'Right • Monitor')):
             row = Gtk.Box(spacing=14)
             row.add_css_class('ruled')
             name = self.label(title, 'section-heading')
@@ -1170,13 +1170,13 @@ class MasaWindow(Adw.ApplicationWindow):
             self.device_drops[side] = drop
 
         # Zaman ve denge
-        body = section('Zaman ve denge', 'Erken gelen cihazı geciktirin. Tıklamalar tek vuruş, mono ses tam ortada duyulana kadar ayarlayın. '
-                                         'Ana seviye bu oranı korur.')
+        body = section('Timing and balance', 'Delay the earlier device until the clicks sound like one beat and mono sounds centered. '
+                                         'Master level preserves this balance.')
         grid = Gtk.Grid(column_spacing=28, row_spacing=8)
         grid.attach(self.label('', 'caps'), 0, 0, 1, 1)
-        grid.attach(self.label('GECİKME · ms', 'caps'), 1, 0, 1, 1)
-        grid.attach(self.label('SEVİYE · dB', 'caps'), 2, 0, 1, 1)
-        for row, (side, title) in enumerate((('left', 'Sol • Laptop'), ('right', 'Sağ • Monitör')), 1):
+        grid.attach(self.label('DELAY · ms', 'caps'), 1, 0, 1, 1)
+        grid.attach(self.label('LEVEL · dB', 'caps'), 2, 0, 1, 1)
+        for row, (side, title) in enumerate((('left', 'Left • Laptop'), ('right', 'Right • Monitor')), 1):
             grid.attach(self.hairline(), 0, 2 * row - 1, 3, 1)
             row = 2 * row
             name = self.label(title, 'section-heading')
@@ -1194,17 +1194,17 @@ class MasaWindow(Adw.ApplicationWindow):
             self.side_controls[side] = {'delay': delay, 'gain': gain}
         body.append(grid)
         tests = Gtk.Box(spacing=8)
-        tests.append(self.button('TEKRARLANAN TIKLAMALAR', 'tape', self.call, self.engine.test, 'clicks'))
-        tests.append(self.button('MERKEZ MONO', 'tape', self.call, self.engine.test, 'mono'))
+        tests.append(self.button('REPEAT CLICKS', 'tape', self.call, self.engine.test, 'clicks'))
+        tests.append(self.button('MONO CENTER', 'tape', self.call, self.engine.test, 'mono'))
         body.append(tests)
         self.mic_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.mic_box.set_visible(False)
         self.mic_drop = Gtk.DropDown.new_from_strings([])
         mic_row = Gtk.Box(spacing=8)
-        mic_row.append(self.label('Mikrofon', 'caps'))
+        mic_row.append(self.label('Microphone', 'caps'))
         mic_row.append(self.mic_drop)
-        mic_row.append(self.button('Ölç', 'outline', self.measure))
-        self.apply_cal = self.button('Uygula ve yeniden ölç', 'outline', self.call, self.engine.apply_calibration)
+        mic_row.append(self.button('Measure', 'outline', self.measure))
+        self.apply_cal = self.button('Apply and remeasure', 'outline', self.call, self.engine.apply_calibration)
         mic_row.append(self.apply_cal)
         self.mic_box.append(mic_row)
         self.cal_text = self.label('', 'dim', wrap=True)
@@ -1212,13 +1212,13 @@ class MasaWindow(Adw.ApplicationWindow):
         body.append(self.mic_box)
 
         # Cihaz EQ
-        body = section('Cihaz EQ', 'Her cihaz için üç parametrik bant. Başlangıç eğrisi düzdür; pozitif kazançta ana seviyeyi düşürün. '
-                                   'Bypass, önce/sonra karşılaştırmasıdır.')
+        body = section('Device EQ', 'Three parametric bands per device. Start flat and lower the master level when boosting. '
+                                   'Use bypass to compare before and after.')
         self.eq_widgets, self.eq_curves = {}, {}
-        for side, title in (('left', 'Sol • Laptop'), ('right', 'Sağ • Monitör')):
+        for side, title in (('left', 'Left • Laptop'), ('right', 'Right • Monitor')):
             head = Gtk.Box(spacing=10)
             head.append(self.label(title, 'section-heading'))
-            bypass = Gtk.ToggleButton(label='BYPASS · ÖNCE')
+            bypass = Gtk.ToggleButton(label='BYPASS · BEFORE')
             solo = Gtk.ToggleButton(label='SOLO')
             for t, key in ((bypass, 'bypass'), (solo, 'solo')):
                 t.add_css_class('tape')
@@ -1231,11 +1231,11 @@ class MasaWindow(Adw.ApplicationWindow):
             curve.set_draw_func(self.draw_eq, side)
             body.append(curve)
             grid = Gtk.Grid(column_spacing=14, row_spacing=6)
-            for col, cap in enumerate(('', 'FREKANS · Hz', 'KAZANÇ · dB', 'Q')):
+            for col, cap in enumerate(('', 'FREQ · Hz', 'GAIN · dB', 'Q')):
                 grid.attach(self.label(cap, 'caps'), col, 0, 1, 1)
             bands = []
             for i, default in enumerate((120, 1000, 6000)):
-                grid.attach(self.label(f'Bant {i + 1}', 'dim'), 0, i + 1, 1, 1)
+                grid.attach(self.label(f'Band {i + 1}', 'dim'), 0, i + 1, 1, 1)
                 f = Gtk.SpinButton.new_with_range(20, 20000, 1)
                 g = Gtk.SpinButton.new_with_range(-24, 24, .1)
                 g.set_digits(1)
@@ -1248,7 +1248,7 @@ class MasaWindow(Adw.ApplicationWindow):
                     grid.attach(widget, col, i + 1, 1, 1)
                     widget.connect('value-changed', lambda *_a, c=curve: c.queue_draw())
                 bands.append((f, g, q))
-            grid.attach(self.button('EQ uygula', 'ink', self.apply_eq, side), 4, 3, 1, 1)
+            grid.attach(self.button('Apply EQ', 'ink', self.apply_eq, side), 4, 3, 1, 1)
             body.append(grid)
             self.eq_widgets[side] = (bands, bypass, solo)
             self.eq_curves[side] = curve
@@ -1257,10 +1257,10 @@ class MasaWindow(Adw.ApplicationWindow):
         body.append(self.headroom)
 
         # Şarkıya göre EQ
-        body = section('Şarkıya göre EQ', 'Çalan şarkının türü iTunes, Deezer ve MusicBrainz’den bulunur (spotify-autoeq ile ortak önbellek; '
-                                          'önbellekteki şarkılar çevrimdışı çalışır). Tür profili iki cihaza uygulanır, şarkı değişince '
-                                          '30 ms’lik geçişle değişir. Reklamlarda EQ değişmez, podcast bölümleri Podcast profilini alır. '
-                                          'Yalnız Desk Stereo çalışırken duyulur.')
+        body = section('Song-aware EQ', 'Looks up genres on iTunes, Deezer and MusicBrainz. The cache is shared with spotify-autoeq '
+                                          'and works offline. Both devices use the genre profile, with a 30 ms transition between songs. '
+                                          'Ads leave EQ unchanged. Podcast episodes use the Podcast profile. '
+                                          'Only audible while Desk Stereo is running.')
         row = Gtk.Box(spacing=12)
         row.append(self.song_toggle())
         self.song_message = self.label('', 'dim', wrap=True)
@@ -1269,8 +1269,8 @@ class MasaWindow(Adw.ApplicationWindow):
         body.append(row)
         grid = Gtk.Grid(column_spacing=28, row_spacing=6)
         self.song_fields = {}
-        for i, (key, cap) in enumerate((('player', 'ÇALAR'), ('track', 'ŞARKI'), ('genres', 'TÜR'), ('source', 'KAYNAK'),
-                                        ('profile', 'PROFİL'), ('preamp', 'ÖN KAZANÇ'))):
+        for i, (key, cap) in enumerate((('player', 'PLAYER'), ('track', 'SONG'), ('genres', 'GENRE'), ('source', 'SOURCE'),
+                                        ('profile', 'PROFILE'), ('preamp', 'PREAMP'))):
             grid.attach(self.label(cap, 'caps'), (i % 3) * 2, i // 3, 1, 1)
             value = self.label('—', 'mono' if key in ('source', 'preamp') else '', ellipsize=True)
             value.set_max_width_chars(34)
@@ -1284,10 +1284,10 @@ class MasaWindow(Adw.ApplicationWindow):
         body.append(self.song_curve)
 
         # Bas yönetimi
-        body = section('Bas yönetimi', 'Zayıf cihazın crossover altındaki bası güçlü cihaza aktarılır (Linkwitz-Riley 4. derece; toplam düz kalır). '
-                                       'Mikrofon olmadan kulakla ayarlayın: laptopta bas cızırdıyorsa crossover’ı yükseltin.')
+        body = section('Bass management', 'Routes bass below the crossover to the stronger device. A fourth-order Linkwitz-Riley filter keeps the sum flat. '
+                                       'To adjust by ear, raise the crossover if the laptop bass distorts.')
         row = Gtk.Box(spacing=10)
-        row.append(self.label('BASI GÖNDER', 'caps'))
+        row.append(self.label('SEND BASS TO', 'caps'))
         self.bass_drop = Gtk.DropDown.new_from_strings([t for _, t in BASS])
         self.bass_drop.connect('notify::selected', lambda d, *_: self.update({'bass_to': BASS[d.get_selected()][0]}, 'bass_to'))
         row.append(self.bass_drop)
@@ -1301,31 +1301,31 @@ class MasaWindow(Adw.ApplicationWindow):
         body.append(self.bass_text)
 
         # Kayıtlı ayarlar
-        body = section('Kayıtlı ayarlar', 'Başarılı bir hizalamayı adlandırıp saklayın; gerektiğinde geri yükleyin.')
+        body = section('Saved settings', 'Save a named alignment and restore it later.')
         row = Gtk.Box(spacing=10)
-        self.cal_name = Gtk.Entry(text='Masa ayarım')
+        self.cal_name = Gtk.Entry(text='My desk')
         row.append(self.cal_name)
-        row.append(self.button('Kaydet', 'outline', lambda: self.call(self.engine.save_calibration, self.cal_name.get_text())))
+        row.append(self.button('Save', 'outline', lambda: self.call(self.engine.save_calibration, self.cal_name.get_text())))
         self.saved_drop = Gtk.DropDown.new_from_strings([])
         row.append(self.saved_drop)
-        row.append(self.button('Geri yükle', 'outline', self.restore_saved))
+        row.append(self.button('Restore', 'outline', self.restore_saved))
         body.append(row)
         self.saved_names = []
 
         # Ses sunucusu
-        body = section('Ses sunucusu', 'PulseAudio’da combined, çöken module-combine-sink yerine null sink ve iki loopback ile kurulur. '
-                                       'Geçişte tüm sesler birkaç saniye kesilir; başarısız olursa önceki sunucuya dönülür.')
+        body = section('Audio server', 'On PulseAudio, combined uses a null sink and two loopbacks to avoid module-combine-sink crashes. '
+                                       'Audio pauses for a few seconds. If switching fails, the previous server is restored.')
         self.server_line = self.label('', 'mono', wrap=True)
         body.append(self.server_line)
         row = Gtk.Box(spacing=10)
-        row.append(self.button('PulseAudio’ya geç', 'outline', self.confirm_server, 'pulseaudio'))
-        row.append(self.button('PipeWire’a geç', 'outline', self.confirm_server, 'pipewire'))
+        row.append(self.button('Switch to PulseAudio', 'outline', self.confirm_server, 'pulseaudio'))
+        row.append(self.button('Switch to PipeWire', 'outline', self.confirm_server, 'pipewire'))
         body.append(row)
 
         # Tanılama
-        body = section('Tanılama', 'Ses sunucusu, cihazlar, Desk Stereo’nun oluşturduğu kaynaklar ve etkin yönlendirme. '
-                                   'Komut satırında: desk-stereo --diagnose')
-        self.diag_expander = Gtk.Expander(label='Raporu göster')
+        body = section('Diagnostics', 'Audio server, devices, resources created by Desk Stereo and active routing. '
+                                   'Command line: desk-stereo --diagnose')
+        self.diag_expander = Gtk.Expander(label='Show report')
         self.diag_view = Gtk.TextView(editable=False, monospace=True)
         self.diag_view.add_css_class('diag')
         diag_scroll = Gtk.ScrolledWindow(min_content_height=320)
@@ -1385,7 +1385,7 @@ class MasaWindow(Adw.ApplicationWindow):
             tape_mark(cr, fx(max(20, min(20000, band['frequency']))), gy(max(-24, min(24, band['gain_db']))), str(i), p, w=22,
                       ghost=flat)
         if flat:
-            text(cr, 'BYPASS · önce/sonra karşılaştırması: EQ devre dışı', left_pad + 8, top + 4, 9, p['ink2'], family='Ubuntu Condensed')
+            text(cr, 'BYPASS · EQ off for comparison', left_pad + 8, top + 4, 9, p['ink2'], family='Ubuntu Condensed')
 
     def draw_song(self, area, cr, w, h, _data=None):
         """Uygulanan tür profilinin eğrisi (iki cihaza ortak), aynı çizim dili."""
@@ -1429,8 +1429,8 @@ class MasaWindow(Adw.ApplicationWindow):
             (cr.move_to if i == 0 else cr.line_to)(fx(f), gy(g))
         cr.stroke()
         cr.set_dash([])
-        title = (song.get('profile') or 'Flat') + ' · ön kazanç dahil' if bands else \
-            ('Düz · tür profili uygulanmıyor' if song.get('enabled') else 'Kapalı')
+        title = (song.get('profile') or 'Flat') + ' · includes preamp' if bands else \
+            ('Flat · no genre profile applied' if song.get('enabled') else 'Off')
         text(cr, title, left_pad + 8, top + 4, 9.5, p['ink'], family='Ubuntu Condensed', knockout=p['bg'])
 
     def on_device(self, drop, _param, side):
@@ -1462,11 +1462,11 @@ class MasaWindow(Adw.ApplicationWindow):
     def confirm_server(self, target):
         name = {'pulseaudio': 'PulseAudio', 'pipewire': 'PipeWire'}[target]
         dialog = Gtk.MessageDialog(transient_for=self, modal=True, buttons=Gtk.ButtonsType.NONE,
-                                   text=f'{name} başlatılsın mı?',
-                                   secondary_text='Tüm uygulamaların sesi birkaç saniye kesilir. Önce “Durdur ve geri dön” yapılmış olmalı. '
-                                                  'Başarısız olursa önceki sunucuya otomatik dönülür.')
-        dialog.add_button('Vazgeç', Gtk.ResponseType.CANCEL)
-        dialog.add_button(f'{name}’a geç' if target == 'pulseaudio' else f'{name}’a geç', Gtk.ResponseType.ACCEPT)
+                                   text=f'Start {name}?',
+                                   secondary_text='Audio in all apps will pause for a few seconds. Click “Stop and restore” first. '
+                                                  'If switching fails, the previous server is restored automatically.')
+        dialog.add_button('Cancel', Gtk.ResponseType.CANCEL)
+        dialog.add_button(f'Switch to {name}' if target == 'pulseaudio' else f'Switch to {name}', Gtk.ResponseType.ACCEPT)
         def done(d, response):
             d.destroy()
             if response == Gtk.ResponseType.ACCEPT:
@@ -1495,7 +1495,7 @@ class MasaWindow(Adw.ApplicationWindow):
             if time.monotonic() > self.error_until:
                 self.status.remove_css_class('warn-text')
                 words = ' '.join(str(st.get('status', '')).split())
-                self.status.set_text(words if running or 'Başlat' in words else words + ' · ses için Başlat’a basın')
+                self.status.set_text(words if running or 'Start' in words else words + ' · press Start for audio')
             self.start_button.set_sensitive(not running)
             self.stop_button.set_sensitive(running)
             if not self.recently('profile'):
@@ -1507,10 +1507,10 @@ class MasaWindow(Adw.ApplicationWindow):
                     scale.set_value(float(settings[key]))
                     readout.set_text(f'{float(settings[key]):.2f}')
             dsp = st.get('dsp') or {}
-            self.meter.set_text(f"tepe {float(dsp.get('peak', 0)):.3f} · pay {float(dsp.get('headroom_db', 0)):.1f} dB")
+            self.meter.set_text(f"peak {float(dsp.get('peak', 0)):.3f} · headroom {float(dsp.get('headroom_db', 0)):.1f} dB")
             self.render_inputs(st.get('now_playing') or [])
-            server = st.get('server_name') or 'bulunamadı'
-            kind = 'PipeWire' if 'PipeWire' in server else 'PulseAudio' if server != 'bulunamadı' else 'Sunucu yok'
+            server = st.get('server_name') or 'not found'
+            kind = 'PipeWire' if 'PipeWire' in server else 'PulseAudio' if server != 'not found' else 'No server'
             self.server_button.set_label(kind)
             self.server_detail.set_text(server)
             self.server_line.set_text(server)
@@ -1539,17 +1539,17 @@ class MasaWindow(Adw.ApplicationWindow):
                         f.set_value(float(band['frequency']))
                         g.set_value(float(band['gain_db']))
                         q.set_value(float(band['q']))
-            self.headroom.set_text('Kırpılma riski var: ana seviyeyi azaltın.' if dsp.get('risk') else
-                                   f"Kazanç payı uygun · {float(dsp.get('headroom_db', 0)):.1f} dB")
+            self.headroom.set_text('Clipping risk. Lower the master level.' if dsp.get('risk') else
+                                   f"Headroom OK · {float(dsp.get('headroom_db', 0)):.1f} dB")
             if not self.recently('bass_to'):
                 codes = [c for c, _ in BASS]
                 self.bass_drop.set_selected(codes.index(settings.get('bass_to', '')) if settings.get('bass_to', '') in codes else 0)
             if not self.recently('crossover'):
                 self.crossover.set_value(float(settings.get('crossover_hz', 120)))
             target = settings.get('bass_to', '')
-            self.bass_text.set_text('Bas aktarımı kapalı.' if not target else
-                                    f"{settings.get('crossover_hz', 120):.0f} Hz altındaki bas "
-                                    f"{'monitörden laptopa' if target == 'left' else 'laptoptan monitöre'} aktarılıyor.")
+            self.bass_text.set_text('Bass routing off.' if not target else
+                                    f"Bass below {settings.get('crossover_hz', 120):.0f} Hz "
+                                    f"goes {'from monitor to laptop' if target == 'left' else 'from laptop to monitor'}.")
             # Harici fiziksel mikrofon varsa ölçüm görünür; dahili laptop mikrofonu dinleme noktasında değildir.
             mics = [s for s in st.get('sources', []) if not s['name'].endswith('.monitor')
                     and s.get('monitor_of_sink') in (None, 4294967295, '4294967295')
@@ -1576,7 +1576,7 @@ class MasaWindow(Adw.ApplicationWindow):
             track = ' — '.join(x for x in (song.get('artist'), song.get('title')) if x)
             for key, value in (('player', song.get('player') or '—'), ('track', track or '—'),
                                ('genres', ', '.join(song.get('genres') or []) or '—'),
-                               ('source', (song.get('source') or '—') + (' · önbellek' if song.get('cached') else '')),
+                               ('source', (song.get('source') or '—') + (' · cached' if song.get('cached') else '')),
                                ('profile', song.get('profile') or '—'),
                                ('preamp', f"{float(song.get('preamp_db') or 0):+.1f} dB")):
                 self.song_fields[key].set_text(value)
@@ -1591,9 +1591,9 @@ class MasaWindow(Adw.ApplicationWindow):
                 widget.set_sensitive(has_mix)
             latest_dir, latest_name = self.engine.latest_stems() if not job.get('output_dir') else (job['output_dir'], '')
             self.open_button.set_sensitive(bool(latest_dir) and job.get('state') != 'running')
-            self.open_button.set_tooltip_text(f'Son ayrılan şarkı: {latest_name}' if latest_name else None)
+            self.open_button.set_tooltip_text(f'Last song split: {latest_name}' if latest_name else None)
             installed = bool(job.get('installed'))
-            self.demucs_install.set_label('Demucs kurulu' if installed else 'Demucs kur')
+            self.demucs_install.set_label('Demucs installed' if installed else 'Install Demucs')
             self.demucs_install.set_sensitive(not installed)
             mixer = getattr(self.engine, 'mixer', None)
             if mixer is not None:
@@ -1605,8 +1605,8 @@ class MasaWindow(Adw.ApplicationWindow):
                     solo.set_active(bool(c.get('solo')))
                 self.compare.set_active(bool(status.get('original')))
                 self.compare.set_sensitive(bool(status.get('original_available')))
-                self.compare.set_tooltip_text(status.get('original_error') or 'Aynı zaman noktasında orijinal kaydı dinle')
-                self.play_button.set_label('Duraklat' if not status.get('paused') else 'Oynat')
+                self.compare.set_tooltip_text(status.get('original_error') or 'Hear the original at the same position')
+                self.play_button.set_label('Pause' if not status.get('paused') else 'Play')
                 duration, position = status.get('duration', 0), status.get('position', 0)
                 self.seek.set_range(0, max(1, duration))
                 if not self.recently('seek'):
@@ -1614,9 +1614,9 @@ class MasaWindow(Adw.ApplicationWindow):
                 fmt = lambda s: f'{int(s // 60)}:{int(s % 60):02d}'
                 self.position.set_text(f'{fmt(position)} / {fmt(duration)}')
                 if job.get('state') != 'running':  # parçalar açıkken bu satır çalma durumunu söyler
-                    self.job_text.set_text(('Çalıyor' if not status.get('paused') else 'Duraklatıldı — Oynat’a basın')
+                    self.job_text.set_text(('Playing' if not status.get('paused') else 'Paused — press Play')
                                            + f' · {fmt(position)} / {fmt(duration)}'
-                                           + (' · orijinal kayıt' if status.get('original') else ''))
+                                           + (' · original recording' if status.get('original') else ''))
             self.stage.queue_draw()
             self.plot.queue_draw()
             for curve in self.eq_curves.values():

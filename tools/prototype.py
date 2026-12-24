@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""İzole bir PulseAudio sunucusunda dört çıkış kanalını kaydedip doğrula."""
+"""Record and verify four output channels on an isolated PulseAudio server."""
 import argparse
 import os
 from pathlib import Path
@@ -35,12 +35,12 @@ def measure(path, wanted, unwanted):
     frames = np.fromfile(path, dtype="<f4").reshape(-1, 2)
     duration = RATE // 4
     if len(frames) < duration:
-        raise RuntimeError("Ölçüm için yeterli ses kaydedilemedi")
+        raise RuntimeError("Not enough audio recorded for measurement")
     # Yakın iki örnekleme saatinin küçük sapmaları için kısa bir analiz penceresi kullan.
     start = int(np.argmax(np.abs(frames[:, 0]) > 0.04)) + RATE // 3
     block = frames[start:start + duration].astype(float)
     if len(block) != duration:
-        raise RuntimeError("Test sinyalinin sürekli bölümü kaydedilemedi")
+        raise RuntimeError("Could not record the steady part of the test signal")
     weights = np.hanning(duration)
     t = np.arange(duration) / RATE
 
@@ -50,10 +50,10 @@ def measure(path, wanted, unwanted):
 
     target, leakage = magnitude(wanted), magnitude(unwanted)
     duplicate_error = np.max(np.abs(block[:, 0] - block[:, 1]))
-    print(f"{path.stem}: hedef {wanted} Hz {target.round(5)}, "
-          f"diğer {unwanted} Hz {leakage.round(7)}, kopya farkı {duplicate_error:.8f}")
+    print(f"{path.stem}: target {wanted} Hz {target.round(5)}, "
+          f"other {unwanted} Hz {leakage.round(7)}, copy difference {duplicate_error:.8f}")
     if np.min(target) < 0.08 or np.max(leakage) > 0.002 or duplicate_error > 0.0001:
-        raise RuntimeError(f"{path.stem} kanal doğrulaması başarısız")
+        raise RuntimeError(f"{path.stem} channel check failed")
 
 
 def run(root, live=False, engine=False):
@@ -89,7 +89,7 @@ def run(root, live=False, engine=False):
                         raise RuntimeError((root / "pulse.log").read_text())
                     time.sleep(0.05)
             else:
-                raise RuntimeError("İzole PulseAudio soketine bağlanılamadı")
+                raise RuntimeError("Could not connect to isolated PulseAudio socket")
 
         before = pactl("get-default-sink")
         token = uuid.uuid4().hex[:8]
@@ -118,7 +118,7 @@ def run(root, live=False, engine=False):
             after = subprocess.check_output(["pw-link", "-l", "-o"], text=True)
             for lines in after.split(graph["bus"] + ":monitor_")[1:]:
                 if lines.splitlines()[1:2] and lines.splitlines()[1].strip().startswith("|->"):
-                    raise RuntimeError(f"Özel bus bağlantısı ayrılamadı: {lines[:180]}")
+                    raise RuntimeError(f"Could not isolate private bus connection: {lines[:180]}")
             route._connect()
         recordings = []
         for sink, label in zip(targets, ("laptop", "hdmi")):
@@ -141,11 +141,11 @@ def run(root, live=False, engine=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--save", type=Path, help="Ham stereo float32 kayıtlarını yeni dizinde sakla")
+    parser.add_argument("--save", type=Path, help="Save raw stereo float32 recordings in a new directory")
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("--engine-isolated", action="store_true", help="Tüm motoru, gecikmeyi ve profil geçişlerini sınar")
+    group.add_argument("--engine-isolated", action="store_true", help="Test the full engine, delay and profile switches")
     group.add_argument("--live-virtual", action="store_true",
-                        help="Oturum sunucusunda yalnızca geçici sanal uçlara ses gönder")
+                        help="Send audio only to temporary virtual outputs on the session server")
     args = parser.parse_args()
     if args.save:
         args.save.mkdir(mode=0o700)

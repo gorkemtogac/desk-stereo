@@ -12,11 +12,13 @@ Laptop hoparlörü sol, monitör hoparlörü sağ kanal olur.
 - Tüm uygulamalar (Spotify, tarayıcı, çalarlar) için **tek sanal stereo çıkış**
 - Cihaz başına **gecikme, seviye, 3 bant EQ ve bas yönetimi**
 - **Stereo genişliği** ve basılı tutunca yan sinyali dinleme
-- **Şarkıya göre EQ**: çalan şarkının türünü bulup uygun profili uygular (isteğe bağlı)
-- **Şu an çalanlar**: hangi uygulama ne çalıyor, ses hangi çıkıştan gidiyor
+- **Song-aware EQ**: çalan şarkının türünü bulup uygun profili uygular (isteğe bağlı)
+- **Now playing**: hangi uygulama ne çalıyor, ses hangi çıkıştan gidiyor
 - **HDMI sök-tak kurtarması**: ses laptopa geçer, monitör gelince geri döner
 - İsteğe bağlı **mikrofonla kalibrasyon** ve Demucs ile **enstrüman ayırma**
 - Uygulama içinden **PulseAudio ↔ PipeWire** geçişi
+
+Uygulama arayüzü İngilizcedir.
 
 ## Gereksinimler
 
@@ -40,8 +42,8 @@ cd desk-stereo
 desk-stereo
 ```
 
-Çıkışlar otomatik algılanır (ilk analog çıkış sol, ilk HDMI çıkışı sağ); **Teknik rider → Cihazlar** altından değiştirilebilir.
-**Başlat** ile açılır, **Durdur ve geri dön** ile önceki ses düzeni geri gelir.
+Çıkışlar otomatik algılanır (ilk analog çıkış sol, ilk HDMI çıkışı sağ); **Setup → Devices** altından değiştirilebilir.
+**Start** ile açılır, **Stop and restore** ile önceki ses düzeni geri gelir.
 
 ## Şarkıya göre EQ (isteğe bağlı)
 

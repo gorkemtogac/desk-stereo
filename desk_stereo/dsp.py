@@ -102,11 +102,11 @@ class Processor:
                     merged[key] = value
             for key in ('master', 'width'):
                 if not np.isfinite(float(merged[key])):
-                    raise ValueError('Sonlu bir kontrol değeri gerekiyor')
+                    raise ValueError('Control value must be finite')
             merged['master'] = float(np.clip(merged['master'], 0, 1))
             preamp = float(merged.get('song_preamp_db', 0) or 0)
             if not np.isfinite(preamp):
-                raise ValueError('Sonlu bir ön kazanç gerekiyor')
+                raise ValueError('Preamp gain must be finite')
             merged['song_preamp_db'] = float(np.clip(preamp, -24, 0))
             merged['song_eq_on'] = bool(merged.get('song_eq_on'))
             merged['song_eq'] = list(merged.get('song_eq') or [])
@@ -117,12 +117,12 @@ class Processor:
                 side = merged[name]
                 for key in ('gain_db', 'delay_ms'):
                     if not np.isfinite(float(side[key])):
-                        raise ValueError('Sonlu bir cihaz ayarı gerekiyor')
+                        raise ValueError('Device setting must be finite')
                 side['gain_db'] = float(np.clip(side['gain_db'], -60, 12))
                 side['delay_ms'] = float(np.clip(side['delay_ms'], 0, 1000))
                 hp = float(side.get('highpass_hz', 0) or 0)
                 if not np.isfinite(hp):
-                    raise ValueError('Sonlu bir koruma filtresi gerekiyor')
+                    raise ValueError('Protection filter value must be finite')
                 side['highpass_hz'] = 0. if hp < 20 else float(np.clip(hp, 20, 300))
                 side['auto_eq'] = list(side.get('auto_eq') or [])
                 side['auto_eq_on'] = bool(side.get('auto_eq_on'))
@@ -138,7 +138,7 @@ class Processor:
                     for band in spec[:24]:
                         values = [float(band[k]) for k in ('frequency', 'gain_db', 'q')]
                         if not np.all(np.isfinite(values)):
-                            raise ValueError('Sonlu bir EQ ayarı gerekiyor')
+                            raise ValueError('EQ setting must be finite')
                         b, a = peaking(self.rate, *values)
                         chain.append([b, a, np.zeros(2)])
                     updated.append(chain)
@@ -147,10 +147,10 @@ class Processor:
                 self._filters = updated
                 self._filter_fade = int(self.rate * .03) if self._started else 0
             if merged.get('bass_to') not in ('', 'left', 'right'):
-                raise ValueError('Bas yönü sol, sağ veya kapalı olmalı')
+                raise ValueError('Bass target must be left, right or off')
             crossover = float(merged.get('crossover_hz', 120))
             if not np.isfinite(crossover):
-                raise ValueError('Sonlu bir crossover frekansı gerekiyor')
+                raise ValueError('Crossover frequency must be finite')
             merged['crossover_hz'] = float(np.clip(crossover, 40, 300))
             bass_key = lambda c: (c.get('bass_to', ''), c.get('crossover_hz', 120), c['left'].get('highpass_hz', 0), c['right'].get('highpass_hz', 0))
             if bass_key(merged) != bass_key(self.settings) or not self._started:
@@ -197,11 +197,11 @@ class Processor:
     def process(self, samples):
         samples = np.asarray(samples, dtype=np.float64)
         if samples.ndim != 2 or samples.shape[1] != 2:
-            raise ValueError('İki kanallı N×2 ses gerekiyor')
+            raise ValueError('Expected two-channel N×2 audio')
         if not len(samples):
             return samples.astype(np.float32)
         if not np.all(np.isfinite(samples)):
-            raise ValueError('Ses örnekleri sonlu olmalı')
+            raise ValueError('Audio samples must be finite')
         with self._lock:
             self._started = True
             count = len(samples)

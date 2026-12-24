@@ -36,7 +36,7 @@ class FakeEngine:
 
     def state(self):
         sinks = [{'name': n, 'sample_specification': 's32le 2ch 48000Hz'} for n in (LEFT, RIGHT, 'combined')]
-        return {'sinks': sinks, 'sources': [], 'status': 'Desk Stereo açık'}
+        return {'sinks': sinks, 'sources': [], 'status': 'Desk Stereo is on'}
 
     def start(self, left, right):
         self.worker = Alive()
@@ -64,12 +64,12 @@ class HardwareAcceptanceTest(unittest.TestCase):
         world = {'default': 'combined'}
         answers = iter([
             '',                       # çıkışlar doğru
-            'duydum', 'duydum', 'tekrar', 'evet', 'evet',  # sol, sağ, mono (bir kez tekrar), konuşma
-            'sol 5', 'evet', 'duydum',  # tıklama: sol erken, sonra tek vuruş, son onay
+            'yes', 'yes', 'replay', 'yes', 'yes',  # sol, sağ, mono (bir kez tekrar), konuşma
+            'left 5', 'yes', 'yes',  # tıklama: sol erken, sonra tek vuruş, son onay
             '',                       # mikrofon atla
-            '', 'evet', 'evet', 'evet', 'evet', 'evet',  # video
-            'UNPLUG', 'duydum', 'REPLUG', 'evet',  # HDMI
-            'evet',                   # combined
+            '', 'yes', 'yes', 'yes', 'yes', 'yes',  # video
+            'UNPLUG', 'yes', 'REPLUG', 'yes',  # HDMI
+            'yes',                   # combined
         ])
 
         def ask(prompt):

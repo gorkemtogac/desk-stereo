@@ -6,12 +6,12 @@ import time
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
-PROFILES = {'Desk Stereo': 'desk', 'Eski combined': 'combined', 'Laptop stereo': 'laptop'}
+PROFILES = {'Desk Stereo': 'desk', 'Combined (legacy)': 'combined', 'Laptop stereo': 'laptop'}
 # Mikrofonla hoparlör taraması (speakers.py). Kullanıcının mikrofonu yok: arayüzde gizli.
 # Mikrofon edinilirse True yapın.
 SPEAKER_MEASUREMENT = False
-BASS = {'Kapalı': '', 'Laptopa': 'left', 'Monitöre': 'right'}
-TRACKS = {'vocals': 'Vokal', 'drums': 'Davul', 'bass': 'Bas', 'other': 'Diğer'}
+BASS = {'Off': '', 'Laptop': 'left', 'Monitor': 'right'}
+TRACKS = {'vocals': 'Vocals', 'drums': 'Drums', 'bass': 'Bass', 'other': 'Other'}
 
 
 class Window:
@@ -47,19 +47,19 @@ class Window:
         header = ttk.Frame(outer)
         header.pack(fill='x')
         ttk.Label(header, text='Desk Stereo', style='Title.TLabel').pack(side='left')
-        ttk.Button(header, text='Tanılama', command=self.diagnose).pack(side='right')
-        ttk.Button(header, text='PipeWire’a geç', command=lambda: self.switch_server('pipewire')).pack(side='right', padx=(0, 8))
-        ttk.Button(header, text='PulseAudio’ya geç', command=lambda: self.switch_server('pulseaudio')).pack(side='right', padx=(0, 8))
-        self.server_text = tk.StringVar(value='Ses sunucusu: okunuyor…')
+        ttk.Button(header, text='Diagnostics', command=self.diagnose).pack(side='right')
+        ttk.Button(header, text='Switch to PipeWire', command=lambda: self.switch_server('pipewire')).pack(side='right', padx=(0, 8))
+        ttk.Button(header, text='Switch to PulseAudio', command=lambda: self.switch_server('pulseaudio')).pack(side='right', padx=(0, 8))
+        self.server_text = tk.StringVar(value='Audio server: checking…')
         ttk.Label(header, textvariable=self.server_text).pack(side='right', padx=(0, 12))
-        self.status = tk.StringVar(value='Ses motoru okunuyor…')
+        self.status = tk.StringVar(value='Checking audio engine…')
         ttk.Label(outer, textvariable=self.status, wraplength=980).pack(fill='x', pady=(4, 12))
         self.book = ttk.Notebook(outer)
         self.book.pack(fill='both', expand=True)
-        self.main = self.tab('Masa')
-        self.calibration = self.tab('Kalibrasyon')
-        self.eq = self.tab('Cihaz EQ')
-        self.stems = self.tab('Enstrümanlar')
+        self.main = self.tab('Desk')
+        self.calibration = self.tab('Calibration')
+        self.eq = self.tab('Device EQ')
+        self.stems = self.tab('Instruments')
         self.build_main()
         self.build_calibration()
         self.build_eq()
@@ -121,7 +121,7 @@ class Window:
         self.left_device = tk.StringVar()
         self.right_device = tk.StringVar()
         self.device_boxes = []
-        for column, label, variable in [(0, 'Sol • Laptop çıkışı', self.left_device), (1, 'Sağ • HDMI çıkışı', self.right_device)]:
+        for column, label, variable in [(0, 'Left • Laptop output', self.left_device), (1, 'Right • HDMI output', self.right_device)]:
             ttk.Label(devices, text=label).grid(row=0,column=column,sticky='w')
             box = ttk.Combobox(devices, textvariable=variable, state='readonly')
             box.grid(row=1,column=column,sticky='ew',padx=(0,12))
@@ -132,25 +132,25 @@ class Window:
         box = ttk.Combobox(actions, textvariable=self.profile, values=list(PROFILES), state='readonly', width=18)
         box.pack(side='left',padx=(0,12))
         box.bind('<<ComboboxSelected>>', lambda event: self.invoke(self.engine.set_profile, PROFILES[self.profile.get()]))
-        self.button(actions, 'Başlat', lambda: self.invoke(self.engine.start, self.left_device.get(), self.right_device.get()))
-        self.button(actions, 'Durdur ve geri dön', lambda: self.invoke(self.engine.stop))
-        self.vars['master'] = self.scale(self.main,'Ana seviye',0,1,.5,lambda value:self.update({'master':value}))
-        self.vars['width'] = self.scale(self.main,'Genişlik • 0 mono / 1 stereo',0,2,1,lambda value:self.update({'width':value}))
+        self.button(actions, 'Start', lambda: self.invoke(self.engine.start, self.left_device.get(), self.right_device.get()))
+        self.button(actions, 'Stop and restore', lambda: self.invoke(self.engine.stop))
+        self.vars['master'] = self.scale(self.main,'Master level',0,1,.5,lambda value:self.update({'master':value}))
+        self.vars['width'] = self.scale(self.main,'Width • 0 mono, 1 stereo',0,2,1,lambda value:self.update({'width':value}))
         row = ttk.Frame(self.main)
         row.pack(fill='x',pady=(12,0))
-        for label, code in [('Sol','left'),('Sağ','right'),('İkisi','both'),('Merkez mono','mono')]:
+        for label, code in [('Left','left'),('Right','right'),('Both','both'),('Mono center','mono')]:
             self.button(row, label, lambda mode=code:self.invoke(self.engine.test,mode))
-        peek = ttk.Button(row,text='Miksin içine bak • basılı tut / F8', style='Accent.TButton')
+        peek = ttk.Button(row,text='Hear side signal • hold / F8', style='Accent.TButton')
         peek.pack(side='right')
         peek.bind('<ButtonPress-1>', lambda event:self.peek(True))
         peek.bind('<ButtonRelease-1>', lambda event:self.peek(False))
         peek.bind('<Leave>', lambda event:self.peek(False))
         self.meters = tk.StringVar()
         ttk.Label(self.main,textvariable=self.meters).pack(fill='x',pady=(8,0))
-        ttk.Label(self.main,text='Şu an çalanlar',style='Section.TLabel').pack(anchor='w',pady=(10,2))
+        ttk.Label(self.main,text='Now playing',style='Section.TLabel').pack(anchor='w',pady=(10,2))
         columns=('app','title','state','route')
         self.playing=ttk.Treeview(self.main,columns=columns,show='headings',height=3)
-        for key,title,width in (('app','Uygulama',110),('title','Çalan',430),('state','Durum',110),('route','Geçtiği yol',300)):
+        for key,title,width in (('app','App',110),('title','Track',430),('state','State',110),('route','Route',300)):
             self.playing.heading(key,text=title,anchor='w')
             self.playing.column(key,width=width,anchor='w',stretch=key=='title')
         self.playing.tag_configure('warning',foreground='#a33a1f')
@@ -164,7 +164,7 @@ class Window:
         canvas.delete('all')
         width = max(canvas.winfo_width(),800)
         left, right, center = width*.2, width*.8, width*.5
-        for x,name,device in [(left,'Laptop',self.current.get('left_device','')), (right,'Monitör',self.current.get('right_device',''))]:
+        for x,name,device in [(left,'Laptop',self.current.get('left_device','')), (right,'Monitor',self.current.get('right_device',''))]:
             canvas.create_rectangle(x-65,27,x+65,100,fill='#f8faf7',outline='#48656b',width=2)
             if name == 'Laptop':
                 canvas.create_polygon(x-65,104,x+65,104,x+78,119,x-78,119,fill='#b6c8c5',outline='#48656b')
@@ -173,65 +173,65 @@ class Window:
                 canvas.create_line(x-28,120,x+28,120,fill='#48656b',width=3)
             canvas.create_text(x,64,text=name,font=('DejaVu Sans',15,'bold'),fill='#24333a')
             sinks = self.current.get('sinks',[])
-            active = next((s.get('state','') for s in sinks if s.get('name') == device),'Seçilmedi')
-            canvas.create_text(x,134,text={'RUNNING':'Ses alıyor','IDLE':'Hazır','SUSPENDED':'Bekliyor'}.get(active,active),fill='#245b54',font=('DejaVu Sans',10))
+            active = next((s.get('state','') for s in sinks if s.get('name') == device),'Not selected')
+            canvas.create_text(x,134,text={'RUNNING':'Active','IDLE':'Ready','SUSPENDED':'Standby'}.get(active,active),fill='#245b54',font=('DejaVu Sans',10))
             canvas.create_line(x,146,center,160,fill='#7b9591',dash=(4,4))
         canvas.create_oval(center-9,141,center+9,159,fill='#225e68',outline='')
-        canvas.create_text(center,169,text='Dinleme noktası',fill='#24333a',font=('DejaVu Sans',10,'bold'))
+        canvas.create_text(center,169,text='Listening position',fill='#24333a',font=('DejaVu Sans',10,'bold'))
 
     def build_calibration(self):
-        ttk.Label(self.calibration,text='Zaman ve merkez dengesi',style='Section.TLabel').pack(anchor='w')
-        ttk.Label(self.calibration,text='Erken gelen cihazı geciktirin. Mikrofonu oturduğunuz noktaya yerleştirin.',wraplength=900).pack(anchor='w',pady=(0,10))
-        for side, title in [('left','Laptop'),('right','Monitör')]:
-            self.vars[side+'.delay_ms'] = self.scale(self.calibration,title+' gecikme (ms)',0,150,0,lambda value,s=side:self.update({s:{'delay_ms':value}}))
-            self.vars[side+'.gain_db'] = self.scale(self.calibration,title+' seviye (dB)',-24,6,0,lambda value,s=side:self.update({s:{'gain_db':value}}))
+        ttk.Label(self.calibration,text='Timing and balance',style='Section.TLabel').pack(anchor='w')
+        ttk.Label(self.calibration,text='Delay the earlier device. Place the mic where you sit.',wraplength=900).pack(anchor='w',pady=(0,10))
+        for side, title in [('left','Laptop'),('right','Monitor')]:
+            self.vars[side+'.delay_ms'] = self.scale(self.calibration,title+' delay (ms)',0,150,0,lambda value,s=side:self.update({s:{'delay_ms':value}}))
+            self.vars[side+'.gain_db'] = self.scale(self.calibration,title+' level (dB)',-24,6,0,lambda value,s=side:self.update({s:{'gain_db':value}}))
         row = ttk.Frame(self.calibration); row.pack(fill='x',pady=10)
-        self.button(row,'Tekrarlanan tıklamalar',lambda:self.invoke(self.engine.test,'clicks'))
-        self.button(row,'Merkez mono dinle',lambda:self.invoke(self.engine.test,'mono'))
+        self.button(row,'Repeat clicks',lambda:self.invoke(self.engine.test,'clicks'))
+        self.button(row,'Play mono center',lambda:self.invoke(self.engine.test,'mono'))
         ttk.Separator(self.calibration).pack(fill='x',pady=8)
-        ttk.Label(self.calibration,text='Fiziksel mikrofon',style='Section.TLabel').pack(anchor='w')
+        ttk.Label(self.calibration,text='Physical microphone',style='Section.TLabel').pack(anchor='w')
         self.microphone = tk.StringVar()
         self.microphone_box = ttk.Combobox(self.calibration,textvariable=self.microphone,state='readonly')
         self.microphone_box.pack(fill='x',pady=6)
         row = ttk.Frame(self.calibration); row.pack(fill='x')
-        self.button(row,'Ölç',lambda:self.invoke(self.engine.calibrate,self.microphone.get()))
-        self.apply_button = self.button(row,'Uygula ve yeniden ölç',lambda:self.invoke(self.engine.apply_calibration))
-        self.cal_result = tk.StringVar(value='Henüz ölçüm yapılmadı. Mikrofon olmadan yukarıdaki kontrolleri kullanabilirsiniz.')
+        self.button(row,'Measure',lambda:self.invoke(self.engine.calibrate,self.microphone.get()))
+        self.apply_button = self.button(row,'Apply and remeasure',lambda:self.invoke(self.engine.apply_calibration))
+        self.cal_result = tk.StringVar(value='No measurement yet. You can use the controls above without a mic.')
         ttk.Label(self.calibration,textvariable=self.cal_result,wraplength=900).pack(fill='x',pady=12)
         self.speaker_text = tk.StringVar()
         self.speaker_apply = None
         if SPEAKER_MEASUREMENT:
             self.build_speaker_measurement()
         row=ttk.Frame(self.calibration); row.pack(fill='x')
-        self.saved = tk.StringVar(value='Masa ayarım')
+        self.saved = tk.StringVar(value='My desk')
         self.saved_box=ttk.Combobox(row,textvariable=self.saved,width=24)
         self.saved_box.pack(side='left',padx=(0,8))
-        self.button(row,'Kalibrasyonu kaydet',lambda:self.invoke(self.engine.save_calibration,self.saved.get()))
-        self.button(row,'Geri yükle',lambda:self.invoke(self.engine.restore_calibration,self.saved.get()))
+        self.button(row,'Save calibration',lambda:self.invoke(self.engine.save_calibration,self.saved.get()))
+        self.button(row,'Restore',lambda:self.invoke(self.engine.restore_calibration,self.saved.get()))
 
     def build_speaker_measurement(self):
         ttk.Separator(self.calibration).pack(fill='x',pady=8)
-        ttk.Label(self.calibration,text='Hoparlör tonu ve bas • mikrofonla tarama',style='Section.TLabel').pack(anchor='w')
-        ttk.Label(self.calibration,text='Her cihaza ~3 sn tarama sesi çalınır. İki cihaz aynı tona getirilir, zayıf cihazın bası güçlü cihaza aktarılır.',wraplength=900).pack(anchor='w')
+        ttk.Label(self.calibration,text='Speaker tone and bass • mic sweep',style='Section.TLabel').pack(anchor='w')
+        ttk.Label(self.calibration,text='Each device plays a ~3 s sweep to match tone and route bass to the stronger device.',wraplength=900).pack(anchor='w')
         row = ttk.Frame(self.calibration); row.pack(fill='x',pady=4)
-        self.button(row,'Hoparlörleri ölç',lambda:self.invoke(self.engine.measure_speakers,self.microphone.get()))
-        self.speaker_apply = self.button(row,'Düzeltmeyi uygula',lambda:self.invoke(self.engine.apply_speakers))
-        self.button(row,'Düzeltmeyi kapat',lambda:self.invoke(self.engine.disable_speakers))
-        self.speaker_text = tk.StringVar(value='Henüz hoparlör ölçümü yok.')
+        self.button(row,'Measure speakers',lambda:self.invoke(self.engine.measure_speakers,self.microphone.get()))
+        self.speaker_apply = self.button(row,'Apply correction',lambda:self.invoke(self.engine.apply_speakers))
+        self.button(row,'Disable correction',lambda:self.invoke(self.engine.disable_speakers))
+        self.speaker_text = tk.StringVar(value='No speaker measurement yet.')
         ttk.Label(self.calibration,textvariable=self.speaker_text,wraplength=900).pack(fill='x',pady=(4,8))
 
     def build_eq(self):
-        ttk.Label(self.eq,text='Cihaz başına parametrik EQ',style='Section.TLabel').pack(anchor='w')
-        ttk.Label(self.eq,text='Başlangıç eğrisi düzdür. Pozitif kazançta ana seviyeyi düşürerek pay bırakın.').pack(anchor='w',pady=(0,15))
+        ttk.Label(self.eq,text='Parametric EQ per device',style='Section.TLabel').pack(anchor='w')
+        ttk.Label(self.eq,text='Start flat. Lower the master level when boosting to leave headroom.').pack(anchor='w',pady=(0,15))
         self.eq_fields={}
         self.auto_fields={}
-        for side,title in [('left','Laptop • sol'),('right','Monitör • sağ')]:
+        for side,title in [('left','Laptop • left'),('right','Monitor • right')]:
             group=ttk.LabelFrame(self.eq,text=title,padding=14); group.pack(fill='x',pady=8)
             row=ttk.Frame(group); row.pack(fill='x')
             bypass=tk.BooleanVar(); solo=tk.BooleanVar()
-            ttk.Checkbutton(row,text='EQ bypass / önce',variable=bypass,command=lambda s=side,v=bypass:self.update({s:{'bypass':v.get()}})).pack(side='left',padx=8)
+            ttk.Checkbutton(row,text='Bypass EQ',variable=bypass,command=lambda s=side,v=bypass:self.update({s:{'bypass':v.get()}})).pack(side='left',padx=8)
             ttk.Checkbutton(row,text='Solo',variable=solo,command=lambda s=side,v=solo:self.update({s:{'solo':v.get()}})).pack(side='left',padx=8)
-            auto=tk.BooleanVar(); auto_text=tk.StringVar(value='Otomatik düzeltme yok')
+            auto=tk.BooleanVar(); auto_text=tk.StringVar(value='No automatic correction')
             if SPEAKER_MEASUREMENT:
                 ttk.Checkbutton(row,textvariable=auto_text,variable=auto,command=lambda s=side,v=auto:self.update({s:{'auto_eq_on':v.get()}})).pack(side='left',padx=8)
             self.auto_fields[side]=(auto,auto_text)
@@ -239,24 +239,24 @@ class Window:
             for number in range(3):
                 row=ttk.Frame(group); row.pack(fill='x',pady=5)
                 band=[]
-                for label,value in [('Frekans (Hz)',[120,1000,6000][number]),('Kazanç (dB)',0),('Q',1)]:
+                for label,value in [('Frequency (Hz)',[120,1000,6000][number]),('Gain (dB)',0),('Q',1)]:
                     ttk.Label(row,text=label).pack(side='left',padx=(0,6))
                     var=tk.StringVar(value=str(value)); band.append(var)
                     ttk.Entry(row,textvariable=var,width=9).pack(side='left',padx=(0,20))
                 fields.append(band)
             self.eq_fields[side]=(fields,bypass,solo)
-            ttk.Button(group,text='EQ uygula',command=lambda s=side:self.apply_eq(s)).pack(anchor='e')
-        group=ttk.LabelFrame(self.eq,text='Bas yönetimi',padding=14); group.pack(fill='x',pady=8)
+            ttk.Button(group,text='Apply EQ',command=lambda s=side:self.apply_eq(s)).pack(anchor='e')
+        group=ttk.LabelFrame(self.eq,text='Bass management',padding=14); group.pack(fill='x',pady=8)
         row=ttk.Frame(group); row.pack(fill='x')
-        ttk.Label(row,text='Bası gönder').pack(side='left',padx=(0,6))
-        self.bass_to=tk.StringVar(value='Kapalı')
+        ttk.Label(row,text='Send bass to').pack(side='left',padx=(0,6))
+        self.bass_to=tk.StringVar(value='Off')
         box=ttk.Combobox(row,textvariable=self.bass_to,values=list(BASS),state='readonly',width=14)
         box.pack(side='left',padx=(0,16))
         box.bind('<<ComboboxSelected>>',lambda event:self.update({'bass_to':BASS[self.bass_to.get()]}))
         ttk.Label(row,text='Crossover (Hz)').pack(side='left',padx=(0,6))
         self.crossover=tk.StringVar(value='120')
         ttk.Entry(row,textvariable=self.crossover,width=7).pack(side='left',padx=(0,8))
-        ttk.Button(row,text='Uygula',command=self.apply_crossover).pack(side='left')
+        ttk.Button(row,text='Apply',command=self.apply_crossover).pack(side='left')
         self.bass_text=tk.StringVar()
         ttk.Label(group,textvariable=self.bass_text,wraplength=900).pack(fill='x',pady=(6,0))
         self.eq_status=tk.StringVar()
@@ -266,24 +266,24 @@ class Window:
         try:
             self.update({'crossover_hz':float(self.crossover.get().replace(',','.'))})
         except ValueError:
-            self.status.set('Crossover için sayısal frekans girin.')
+            self.status.set('Enter a numeric crossover frequency.')
 
     def apply_eq(self, side):
         try:
             bands=[dict(zip(('frequency','gain_db','q'),map(lambda var:float(var.get()),band))) for band in self.eq_fields[side][0]]
             self.update({side:{'eq':bands}})
         except ValueError:
-            self.status.set('EQ için sayısal frekans, kazanç ve Q girin.')
+            self.status.set('Enter numeric values for frequency, gain and Q.')
 
     def build_stems(self):
-        ttk.Label(self.stems,text='Yerel şarkıyı masaya yerleştir',style='Section.TLabel').pack(anchor='w')
-        ttk.Label(self.stems,text='htdemucs • Vokal, davul, bas ve diğer. Gitar genellikle Diğer grubunda kalır.').pack(anchor='w')
+        ttk.Label(self.stems,text='Mix a local song',style='Section.TLabel').pack(anchor='w')
+        ttk.Label(self.stems,text='htdemucs • Vocals, Drums, Bass and Other. Guitar is usually in Other.').pack(anchor='w')
         row=ttk.Frame(self.stems); row.pack(fill='x',pady=8)
-        self.button(row,'Demucs kur',lambda:self.invoke(self.engine.separation.install))
-        self.button(row,'Modeli indir',lambda:self.invoke(self.engine.separation.download_model))
-        self.button(row,'Yerel dosya seç ve ayır',self.choose_file)
-        self.button(row,'İptal',self.engine.separation.cancel)
-        self.job_text=tk.StringVar(value='Demucs kurulumu isteğe bağlıdır.')
+        self.button(row,'Install Demucs',lambda:self.invoke(self.engine.separation.install))
+        self.button(row,'Download model',lambda:self.invoke(self.engine.separation.download_model))
+        self.button(row,'Select and split local file',self.choose_file)
+        self.button(row,'Cancel',self.engine.separation.cancel)
+        self.job_text=tk.StringVar(value='Installing Demucs is optional.')
         ttk.Label(self.stems,textvariable=self.job_text,wraplength=900).pack(fill='x')
         self.progress=ttk.Progressbar(self.stems,maximum=1)
         self.progress.pack(fill='x',pady=8)
@@ -297,47 +297,47 @@ class Window:
             self.track_vars[name] = {}
             row=ttk.Frame(self.stems); row.pack(fill='x',pady=3)
             ttk.Label(row,text=title,width=8).pack(side='left')
-            ttk.Label(row,text='Sol').pack(side='left')
+            ttk.Label(row,text='Left').pack(side='left')
             pan=tk.DoubleVar(value=0)
             self.track_vars[name]['pan']=pan
             ttk.Scale(row,from_=-1,to=1,variable=pan,command=lambda value,n=name:self.track_control(n,pan=float(value))).pack(side='left',fill='x',expand=True,padx=5)
-            ttk.Label(row,text='Sağ').pack(side='left',padx=(0,15))
-            ttk.Label(row,text='Seviye').pack(side='left')
+            ttk.Label(row,text='Right').pack(side='left',padx=(0,15))
+            ttk.Label(row,text='Level').pack(side='left')
             gain=tk.DoubleVar(value=1)
             self.track_vars[name]['gain']=gain
             ttk.Scale(row,from_=0,to=1.5,variable=gain,command=lambda value,n=name:self.track_control(n,gain=float(value))).pack(side='left',padx=5)
-            for label,key in [('Sessiz','mute'),('Solo','solo')]:
+            for label,key in [('Mute','mute'),('Solo','solo')]:
                 var=tk.BooleanVar()
                 self.track_vars[name][key]=var
                 ttk.Checkbutton(row,text=label,variable=var,command=lambda n=name,k=key,v=var:self.track_control(n,**{k:v.get()})).pack(side='left',padx=5)
         row=ttk.Frame(self.stems); row.pack(fill='x',pady=8)
-        self.button(row,'Hazır parçaları aç',self.open_stems)
-        self.button(row,'Oynat',lambda:self.mix_call('pause',False))
-        self.button(row,'Duraklat',lambda:self.mix_call('pause',True))
+        self.button(row,'Open stems',self.open_stems)
+        self.button(row,'Play',lambda:self.mix_call('pause',False))
+        self.button(row,'Pause',lambda:self.mix_call('pause',True))
         self.compare=tk.BooleanVar()
-        ttk.Checkbutton(row,text='Orijinali dinle',variable=self.compare,command=lambda:self.mix_call('compare_original',self.compare.get())).pack(side='left')
+        ttk.Checkbutton(row,text='Hear original',variable=self.compare,command=lambda:self.mix_call('compare_original',self.compare.get())).pack(side='left')
         self.seek=tk.DoubleVar(value=0)
         self.seek_scale=ttk.Scale(self.stems,from_=0,to=1,variable=self.seek)
         self.seek_scale.pack(fill='x')
         self.seek_scale.bind('<ButtonRelease-1>',lambda event:self.mix_call('seek',self.seek.get()))
-        self.position=tk.StringVar(value='0.0 / 0.0 saniye')
+        self.position=tk.StringVar(value='0.0 / 0.0 s')
         ttk.Label(self.stems,textvariable=self.position).pack(anchor='e')
 
     def choose_file(self):
-        path=filedialog.askopenfilename(title='Yerel ses dosyası seç',filetypes=[('Ses dosyaları','*.wav *.flac *.mp3 *.ogg *.m4a'),('Tüm dosyalar','*')])
+        path=filedialog.askopenfilename(title='Select local audio file',filetypes=[('Audio files','*.wav *.flac *.mp3 *.ogg *.m4a'),('All files','*')])
         if path:
             self.original=path
             self.invoke(self.engine.separation.separate,path)
 
     def open_stems(self):
-        path=self.last_output or filedialog.askdirectory(title='Dört WAV içeren klasör')
+        path=self.last_output or filedialog.askdirectory(title='Folder with four WAV files')
         if path:
             self.invoke(self.engine.play_stems,path,self.original or None)
 
     def mix_call(self, method, *args):
         mixer=getattr(self.engine,'mixer',None)
         if mixer is None:
-            self.status.set('Önce ayrılmış dört parçayı açın.')
+            self.status.set('Open all four stems first.')
             return
         try:
             getattr(mixer,method)(*args)
@@ -356,10 +356,10 @@ class Window:
         self.stage.delete('all')
         width=max(300,self.stage.winfo_width())
         self.stage.create_text(20,15,text='Laptop',anchor='w',fill='#24333a')
-        self.stage.create_text(width-20,15,text='Monitör',anchor='e',fill='#24333a')
+        self.stage.create_text(width-20,15,text='Monitor',anchor='e',fill='#24333a')
         mixer=getattr(self.engine,'mixer',None)
         if mixer is None:
-            self.stage.create_text(width/2,65,text='Parçaları açtıktan sonra sesleri burada sürükleyin.',fill='#48656b')
+            self.stage.create_text(width/2,65,text='Open stems, then drag them here.',fill='#48656b')
             return
         controls=mixer.status().get('tracks',mixer.controls)
         for index,(name,title) in enumerate(TRACKS.items()):
@@ -390,16 +390,16 @@ class Window:
         for *cells,tag in values:
             self.playing.insert('', 'end', values=cells, tags=(tag,) if tag else ())
         if not rows:
-            self.playing_note.set('Şu an ses çalan uygulama yok.')
+            self.playing_note.set('No apps playing audio.')
         elif any(r['warning'] for r in rows):
-            self.playing_note.set('⚠ İşaretli uygulama masa düzeninin dışında çalıyor. Başka bir program onu taşımış olabilir; Desk Stereo profilini yeniden seçin.')
+            self.playing_note.set('⚠ The marked app is playing outside Desk Stereo. Another app may have moved it. Select the Desk Stereo profile again.')
         else:
             self.playing_note.set('')
 
     def switch_server(self, target):
         name = {'pulseaudio':'PulseAudio','pipewire':'PipeWire'}[target]
-        if not messagebox.askyesno('Ses sunucusu', f'{name} başlatılacak. Tüm uygulamaların sesi birkaç saniye kesilecek. '
-                                   'Başarısız olursa önceki sunucuya otomatik dönülür. Devam edilsin mi?'):
+        if not messagebox.askyesno('Audio server', f'Starting {name} will pause audio in all apps for a few seconds. '
+                                   'If switching fails, the previous server is restored automatically. Continue?'):
             return
         self.invoke(self.engine.switch_server, target)
 
@@ -411,7 +411,7 @@ class Window:
             self.peek(False)
 
     def diagnose(self):
-        window=tk.Toplevel(self.root); window.title('Desk Stereo • Tanılama'); window.geometry('850x600')
+        window=tk.Toplevel(self.root); window.title('Desk Stereo • Diagnostics'); window.geometry('850x600')
         text=tk.Text(window,wrap='word',font=('DejaVu Sans Mono',10)); text.pack(fill='both',expand=True)
         try:
             text.insert('end',json.dumps(self.engine.diagnose(),ensure_ascii=False,indent=2,default=str))
@@ -430,8 +430,8 @@ class Window:
                 self.status.set('⚠ '+self.error)
             else:
                 running = self.current.get('running')
-                hint = '' if running else ' • Ses için önce Başlat’a basın.'
-                self.status.set(str(self.current.get('status','Hazır'))+hint)
+                hint = '' if running else ' • Press Start for audio.'
+                self.status.set(str(self.current.get('status','Ready'))+hint)
             sinks=self.current.get('sinks',[])
             names=[s['name'] for s in sinks if 'HARDWARE' in s.get('flags',[]) and not s['name'].startswith('desk_')]
             for box in self.device_boxes:
@@ -464,15 +464,15 @@ class Window:
                 bands=values.get('auto_eq',[])
                 auto.set(bool(values.get('auto_eq_on')))
                 hp=values.get('highpass_hz',0)
-                auto_text.set((f'Otomatik düzeltme ({len(bands)} bant)' if bands else 'Otomatik düzeltme yok')+(f' • koruma {hp:.0f} Hz altı' if hp else ''))
+                auto_text.set((f'Auto correction ({len(bands)} bands)' if bands else 'No automatic correction')+(f' • protection below {hp:.0f} Hz' if hp else ''))
             for label,code in BASS.items():
                 if code==settings.get('bass_to',''):
                     self.bass_to.set(label)
             if self.root.focus_get() is None or 'entry' not in str(self.root.focus_get()):
                 self.crossover.set(f"{settings.get('crossover_hz',120):.0f}")
             target=settings.get('bass_to','')
-            self.bass_text.set('Bas aktarımı kapalı.' if not target else
-                f"{settings.get('crossover_hz',120):.0f} Hz altındaki bas {'monitörden laptopa' if target=='left' else 'laptoptan monitöre'} aktarılıyor (LR4 crossover).")
+            self.bass_text.set('Bass routing off.' if not target else
+                f"Bass below {settings.get('crossover_hz',120):.0f} Hz goes {'from monitor to laptop' if target=='left' else 'from laptop to monitor'} (LR4 crossover).")
             speaker=self.current.get('speakers') or {}
             if speaker:
                 self.speaker_text.set(speaker.get('message',''))
@@ -485,8 +485,8 @@ class Window:
                     variable.set(value); shown.set(f'{value:.2f}')
             self.syncing=False
             dsp=self.current.get('dsp',{})
-            self.meters.set(f"Tepe {float(dsp.get('peak',0)):.3f} • Kazanç payı {float(dsp.get('headroom_db',0)):.1f} dB")
-            self.eq_status.set('Kırpılma riski var. Ana seviyeyi azaltın.' if dsp.get('risk') else 'Kazanç payı uygun.')
+            self.meters.set(f"Peak {float(dsp.get('peak',0)):.3f} • Headroom {float(dsp.get('headroom_db',0)):.1f} dB")
+            self.eq_status.set('Clipping risk. Lower the master level.' if dsp.get('risk') else 'Headroom OK.')
             result=self.current.get('calibration') or {}
             if isinstance(result,dict) and result:
                 self.cal_result.set(result.get('message') or result.get('reason') or str(result))
@@ -511,9 +511,9 @@ class Window:
                 self.seek_scale['to']=max(1,duration)
                 if self.root.focus_get() != self.seek_scale:
                     self.seek.set(position)
-                self.position.set(f'{position:.1f} / {duration:.1f} saniye')
+                self.position.set(f'{position:.1f} / {duration:.1f} s')
             server=self.current.get('server_name','')
-            self.server_text.set('Ses sunucusu: '+('PipeWire' if 'PipeWire' in server else 'PulseAudio' if server else 'bulunamadı'))
+            self.server_text.set('Audio server: '+('PipeWire' if 'PipeWire' in server else 'PulseAudio' if server else 'not found'))
             self.show_playing(self.current.get('now_playing') or [])
             self.draw_desk()
             self.draw_tracks()

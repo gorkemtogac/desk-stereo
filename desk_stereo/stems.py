@@ -23,7 +23,7 @@ from scipy.io import wavfile
 from scipy.signal import resample_poly
 
 STEMS = ("vocals", "drums", "bass", "other")
-LABELS = {"vocals": "Vokal", "drums": "Davul", "bass": "Bas", "other": "Diğer"}
+LABELS = {"vocals": "Vocals", "drums": "Drums", "bass": "Bass", "other": "Other"}
 MODEL = "htdemucs"
 
 
@@ -39,11 +39,11 @@ _DECODE = (
 def decode_with_soundfile(path, rate=48000, python=None):
     python = Path(python or DECODER_PYTHON)
     if not python.exists():
-        raise ValueError("MP3/FLAC okumak için ffmpeg ya da Demucs ortamı gerekiyor.")
+        raise ValueError("Reading MP3/FLAC requires ffmpeg or the Demucs environment.")
     result = subprocess.run([str(python), "-I", "-c", _DECODE, str(path)], capture_output=True, timeout=300)
     if result.returncode or len(result.stdout) < 4:
         lines = result.stderr.decode(errors="replace").strip().splitlines()
-        raise ValueError("Dosya çözülemedi" + (f": {lines[-1]}" if lines else "."))
+        raise ValueError("Could not decode file" + (f": {lines[-1]}" if lines else "."))
     source_rate = int(np.frombuffer(result.stdout[:4], "<i4")[0])
     data = np.frombuffer(result.stdout[4:], "<f4").reshape(-1, 2).copy()
     if source_rate != rate:
@@ -65,7 +65,7 @@ def read_audio(path, rate=48000):
         if data.ndim == 1:
             data = np.repeat(data[:, None], 2, axis=1)
         if data.shape[1] != 2:
-            raise ValueError("Yalnız mono veya stereo dosya destekleniyor.")
+            raise ValueError("Only mono and stereo files are supported.")
         if source_rate != rate:
             divisor = math.gcd(int(source_rate), int(rate))
             data = resample_poly(data, rate // divisor, source_rate // divisor, axis=0)
@@ -76,7 +76,7 @@ def read_audio(path, rate=48000):
         else:
             data = decode_with_soundfile(path, rate)
     if not len(data) or not np.isfinite(data).all():
-        raise ValueError("Ses dosyası boş veya geçersiz örnekler içeriyor.")
+        raise ValueError("Audio file is empty or contains invalid samples.")
     return np.asarray(data, dtype=np.float32)
 
 
@@ -84,18 +84,18 @@ class StemMixer:
     """One cursor advances all stems and the original by exactly the same frames."""
     def __init__(self, tracks, original=None, rate=48000):
         if set(tracks) != set(STEMS):
-            raise ValueError("Dört parça da gerekli.")
+            raise ValueError("All four stems are required.")
         self.rate = int(rate)
         self.tracks = {name: np.asarray(tracks[name], dtype=np.float32) for name in STEMS}
         lengths = {len(track) for track in self.tracks.values()}
         if len(lengths) != 1 or not next(iter(lengths)):
-            raise ValueError("Parçaların uzunluğu aynı ve sıfırdan büyük olmalı.")
+            raise ValueError("Stems must have the same nonzero length.")
         if any(track.ndim != 2 or track.shape[1] != 2 or not np.isfinite(track).all() for track in self.tracks.values()):
-            raise ValueError("Parçalar sonlu stereo örneklerden oluşmalı.")
+            raise ValueError("Stems must contain finite stereo samples.")
         self.frames = next(iter(lengths))
         self.original = None if original is None else np.asarray(original, dtype=np.float32)
         if self.original is not None and (self.original.ndim != 2 or self.original.shape[1] != 2 or not np.isfinite(self.original).all()):
-            raise ValueError("Orijinal kayıt sonlu stereo örneklerden oluşmalı.")
+            raise ValueError("Original recording must contain finite stereo samples.")
         self.cursor = 0
         self.paused = True
         self.use_original = False
@@ -122,27 +122,27 @@ class StemMixer:
                 # Demucs çıktısı ile kaynak birkaç örnek farklı olabilir: ortak saate uydur.
                 original = original[:frames] if len(original) >= frames else np.vstack([original, np.zeros((frames - len(original), 2), np.float32)])
             except Exception as error:  # orijinal okunamasa da parçalar açılır
-                original, problem = None, f"Orijinal kayıt okunamadı: {error}"
+                original, problem = None, f"Could not read original recording: {error}"
         mixer = cls(tracks, original, rate)
-        mixer.original_error = problem if original_path else "Orijinal kayıt bulunamadı."
+        mixer.original_error = problem if original_path else "Original recording not found."
         return mixer
 
     def set_track(self, name, **controls):
         if name not in self.controls:
-            raise ValueError("Bilinmeyen parça.")
+            raise ValueError("Unknown stem.")
         if set(controls) - {"pan", "gain", "mute", "solo"}:
-            raise ValueError("Bilinmeyen parça kontrolü.")
+            raise ValueError("Unknown stem control.")
         with self._lock:
             new = dict(self.controls[name], **controls)
             if not np.isfinite(new["pan"]) or not -1 <= new["pan"] <= 1:
-                raise ValueError("Pan -1 ile 1 arasında olmalı.")
+                raise ValueError("Pan must be between -1 and 1.")
             if not np.isfinite(new["gain"]) or not 0 <= new["gain"] <= 4:
-                raise ValueError("Seviye 0 ile 4 arasında olmalı.")
+                raise ValueError("Level must be between 0 and 4.")
             self.controls[name] = new
 
     def seek(self, seconds):
         if not np.isfinite(seconds):
-            raise ValueError("Geçersiz zaman.")
+            raise ValueError("Invalid time.")
         with self._lock:
             self.cursor = min(self.frames, max(0, round(seconds * self.rate)))
 
@@ -152,13 +152,13 @@ class StemMixer:
 
     def compare_original(self, enabled=True):
         if enabled and self.original is None:
-            raise ValueError("Orijinal kayıt yüklenmedi.")
+            raise ValueError("Original recording not loaded.")
         with self._lock:
             self.use_original = bool(enabled)
 
     def render(self, frames):
         if frames < 0:
-            raise ValueError("Örnek sayısı negatif olamaz.")
+            raise ValueError("Sample count cannot be negative.")
         output = np.zeros((frames, 2), dtype=np.float32)
         with self._lock:
             if self.paused:
@@ -203,7 +203,7 @@ class SeparationJob:
         self._cancel = threading.Event()
         self._process = None
         self._thread = None
-        self._status = {"state": "idle", "progress": None, "message": "Demucs isteğe bağlıdır.", "output_dir": None}
+        self._status = {"state": "idle", "progress": None, "message": "Demucs is optional.", "output_dir": None}
 
     def status(self):
         with self._lock:
@@ -234,12 +234,12 @@ class SeparationJob:
         if self._cancel.is_set():
             raise InterruptedError()
         if returncode:
-            raise RuntimeError(self.status()["message"] or "İşlem başarısız.")
+            raise RuntimeError(self.status()["message"] or "Operation failed.")
 
     def _start(self, work):
         with self._lock:
             if self._thread and self._thread.is_alive():
-                raise RuntimeError("Önce mevcut işlemi bitirin veya iptal edin.")
+                raise RuntimeError("Finish or cancel the current task first.")
             self._cancel.clear()
             self._update(state="running", progress=None, output_dir=None)
             def worker():
@@ -247,7 +247,7 @@ class SeparationJob:
                     work()
                     self._update(state="complete", progress=1.)
                 except InterruptedError:
-                    self._update(state="cancelled", message="İşlem iptal edildi.")
+                    self._update(state="cancelled", message="Operation canceled.")
                 except Exception as error:
                     self._update(state="error", message=str(error))
             self._thread = threading.Thread(target=worker, daemon=True)
@@ -255,25 +255,25 @@ class SeparationJob:
 
     def install(self):
         def work():
-            self._update(message="İsteğe bağlı Demucs ortamı kuruluyor…")
+            self._update(message="Installing optional Demucs environment…")
             self.environment_dir.parent.mkdir(parents=True, exist_ok=True)
             self._run([sys.executable, "-m", "venv", str(self.environment_dir)])
             # Pin a compatible torch/torchaudio pair. CPU works on every supported host.
             self._run([str(self.python), "-m", "pip", "install", "torch==2.5.1", "torchaudio==2.5.1", "--index-url", "https://download.pytorch.org/whl/cpu"])
             self._run([str(self.python), "-m", "pip", "install", "demucs==4.0.1", "soundfile"])
-            self._update(message="Demucs kuruldu. Model indirmesi ayrı başlatılabilir.")
+            self._update(message="Demucs installed. You can now download the model.")
         self._start(work)
 
     def download_model(self):
         def work():
             self._require_environment()
-            self._update(message="htdemucs model ağırlıkları indiriliyor…")
-            self._run([str(self.python), "-c", "from demucs.pretrained import get_model; get_model('htdemucs'); print('Model hazır.')"])
+            self._update(message="Downloading htdemucs model weights…")
+            self._run([str(self.python), "-c", "from demucs.pretrained import get_model; get_model('htdemucs'); print('Model ready.')"])
         self._start(work)
 
     def _require_environment(self):
         if not self.installed():
-            raise RuntimeError("Önce isteğe bağlı Demucs kurulumunu tamamlayın.")
+            raise RuntimeError("Install Demucs first.")
 
     def detect_device(self):
         if not self.python.exists():
@@ -284,9 +284,9 @@ class SeparationJob:
     def separate(self, source, device="auto"):
         source = Path(source).resolve()
         if not source.is_file():
-            raise ValueError("Yerel ses dosyası bulunamadı.")
+            raise ValueError("Local audio file not found.")
         if device not in ("cpu", "cuda", "auto"):
-            raise ValueError("Geçersiz işleme aygıtı.")
+            raise ValueError("Invalid processing device.")
         def work():
             self._require_environment()
             digest = hashlib.sha256((MODEL + ":demucs4.0.1:float32").encode())
@@ -298,16 +298,16 @@ class SeparationJob:
             self.cache_dir.mkdir(parents=True, exist_ok=True)
             destination = self.cache_dir / digest.hexdigest()
             if self._valid_cache(destination):
-                self._update(output_dir=str(destination), message="Önbellekteki dört parça hazır.")
+                self._update(output_dir=str(destination), message="Four cached stems ready.")
                 return
             with tempfile.TemporaryDirectory(prefix="separate-", dir=self.cache_dir) as temporary:
                 selected_device = self.detect_device() if device == "auto" else device
-                self._update(message=f"htdemucs {selected_device} üzerinde ayırıyor…")
+                self._update(message=f"Splitting with htdemucs on {selected_device}…")
                 self._run([str(self.python), "-m", "demucs", "-n", MODEL, "-d", selected_device,
                            "--float32", "--out", temporary, str(source)])
                 candidates = list(Path(temporary).glob("htdemucs/*"))
                 if len(candidates) != 1 or not self._valid_cache(candidates[0], manifest=False):
-                    raise RuntimeError("Demucs çıktısında eş uzunluklu dört WAV bulunamadı.")
+                    raise RuntimeError("Could not find four WAV files of equal length in the Demucs output.")
                 output = candidates[0]
                 (output / "manifest.json").write_text(json.dumps({"model": MODEL, "demucs": "4.0.1", "source": str(source), "key": digest.hexdigest()}, ensure_ascii=False), encoding="utf-8")
                 # Concurrent completed writer wins. Incomplete cache is never accepted.
@@ -318,7 +318,7 @@ class SeparationJob:
                 except FileExistsError:
                     if not self._valid_cache(destination):
                         raise
-            self._update(output_dir=str(destination), message="Dört parça hazır. Gitar genellikle Diğer grubundadır.")
+            self._update(output_dir=str(destination), message="Four stems ready. Guitar is usually in Other.")
         self._start(work)
 
     @staticmethod

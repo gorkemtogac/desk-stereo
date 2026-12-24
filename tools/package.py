@@ -29,5 +29,5 @@ with tempfile.TemporaryDirectory(prefix='desk-package-') as staging:
     shutil.copy(root/'README.md',docs)
     control=base/'DEBIAN/control'
     control.parent.mkdir()
-    control.write_text('Package: desk-stereo\nVersion: 0.1.0\nSection: sound\nPriority: optional\nArchitecture: all\nMaintainer: Desk Stereo local project\nDepends: python3 (>= 3.10), python3-numpy, python3-scipy, python3-gi, python3-gi-cairo, gir1.2-gtk-4.0, gir1.2-adw-1, pulseaudio-utils, libpulse0\nRecommends: python3-tk, python3-venv, python3-pil, playerctl, ffmpeg\nDescription: Yerel Linux desk stereo sistemi\n Turkish desktop audio routing, calibration and optional stem separation.\n')
+    control.write_text('Package: desk-stereo\nVersion: 0.1.0\nSection: sound\nPriority: optional\nArchitecture: all\nMaintainer: Desk Stereo local project\nDepends: python3 (>= 3.10), python3-numpy, python3-scipy, python3-gi, python3-gi-cairo, gir1.2-gtk-4.0, gir1.2-adw-1, pulseaudio-utils, libpulse0\nRecommends: python3-tk, python3-venv, python3-pil, playerctl, ffmpeg\nDescription: Desktop stereo system for Linux\n Route audio to laptop and monitor speakers, calibrate them and optionally separate stems.\n')
     subprocess.run(['dpkg-deb','--root-owner-group','--build',str(base),str(dist/'desk-stereo_0.1.0_all.deb')],check=True)

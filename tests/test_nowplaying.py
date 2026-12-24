@@ -20,7 +20,7 @@ class NowPlayingTests(unittest.TestCase):
         rows = self.rows([stream(5, 'spotify', 4, media='Spotify')],
                          [{'player': 'spotify', 'status': 'Playing', 'artist': 'Sanatçı', 'title': 'Şarkı'}])
         self.assertEqual(rows[0]['title'], 'Sanatçı — Şarkı')
-        self.assertEqual(rows[0]['state'], 'Çalıyor')
+        self.assertEqual(rows[0]['state'], 'Playing')
         self.assertTrue(rows[0]['on_desk'])
         self.assertFalse(rows[0]['warning'])
 
@@ -39,13 +39,13 @@ class NowPlayingTests(unittest.TestCase):
                          [{'player': 'firefox.instance_1_113', 'status': 'Paused', 'artist': 'Kanal', 'title': 'Video'}])
         self.assertEqual([r['app'] for r in rows], ['Firefox'])
         self.assertEqual(rows[0]['title'], 'Kanal — Video')
-        self.assertEqual(rows[0]['state'], 'Duraklatıldı')
-        self.assertEqual(rows[0]['route'], 'Yalnız laptop')
+        self.assertEqual(rows[0]['state'], 'Paused')
+        self.assertEqual(rows[0]['route'], 'Laptop only')
 
     def test_falls_back_to_media_name_without_mpris(self):
         rows = self.rows([stream(5, 'mpv', 2, media='film.mkv')], [])
         self.assertEqual(rows[0]['title'], 'film.mkv')
-        self.assertEqual(rows[0]['route'], 'Yalnız monitör')
+        self.assertEqual(rows[0]['route'], 'Monitor only')
 
 
 if __name__ == '__main__':

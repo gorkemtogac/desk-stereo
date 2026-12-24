@@ -9,12 +9,12 @@ import subprocess
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Desk Stereo — yerel masa ses sistemi')
-    parser.add_argument('--diagnose',action='store_true',help='Ses sunucusu ve yönlendirmeyi JSON olarak göster')
-    parser.add_argument('--recover',action='store_true',help='Yalnız Desk Stereo kaynaklarını temizleyip önceki çıkışı geri yükle')
-    parser.add_argument('--hardware-test',action='store_true',help='Etkileşimli donanım kabul testi')
-    parser.add_argument('--sunucu',choices=['durum','pulseaudio','pipewire'],help='Ses sunucusunu göster veya değiştir (uygulama kapalıyken)')
-    parser.add_argument('--video-dakika',type=float,default=None,help='Kabul testindeki video adımının süresi (dakika, 0 = atla)')
+    parser = argparse.ArgumentParser(description='Desk Stereo — desktop audio for Linux')
+    parser.add_argument('--diagnose',action='store_true',help='Show audio server and routing details as JSON')
+    parser.add_argument('--recover',action='store_true',help='Remove only Desk Stereo resources and restore the previous output')
+    parser.add_argument('--hardware-test',action='store_true',help='Run the interactive hardware acceptance test')
+    parser.add_argument('--sunucu',choices=['durum','pulseaudio','pipewire'],help='Use durum to show server status or select a server to switch to while the app is closed')
+    parser.add_argument('--video-dakika',type=float,default=None,metavar='MINUTES',help='Video test duration in minutes (0 to skip)')
     args = parser.parse_args()
     from .routing import Routing, command, pulse_list
     directory = Path(os.environ.get('DESK_STATE_DIR',Path.home()/'.local/state/desk-stereo'))
@@ -37,7 +37,7 @@ def main():
     try:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     except BlockingIOError:
-        print('Desk Stereo zaten açık. Mevcut pencereyi kullanın.')
+        print('Desk Stereo is already running. Use the existing window.')
         return
     if args.sunucu:
         from . import server
@@ -45,7 +45,7 @@ def main():
         return
     if args.recover:
         Routing(directory).recover()
-        print('Desk Stereo kaynakları temizlendi, önceki çıkış geri yüklendi.')
+        print('Desk Stereo resources removed. Previous output restored.')
         return
     from .guardian import identity
     subprocess.Popen([sys.executable, '-m', 'desk_stereo.guardian', str(os.getpid()), identity(os.getpid()), str(directory)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)

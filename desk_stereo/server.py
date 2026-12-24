@@ -33,7 +33,7 @@ def default_pa(left=LEFT, right=RIGHT):
              '# Güvenli "combined": module-combine-sink yerine null sink + iki loopback.',
              '.nofail',
              'load-module module-null-sink sink_name=combined rate=48000 channels=2 channel_map=front-left,front-right '
-             'sink_properties=device.description=Combined_guvenli']
+             'sink_properties=device.description=Combined_safe']
     for target in (right, left):
         lines.append(f'load-module module-loopback source=combined.monitor sink={target} channels=2 '
                      'channel_map=front-left,front-right remix=no latency_msec=60 adjust_time=1 '
@@ -53,14 +53,14 @@ def run(*argv, timeout=20):
 def current():
     code, info = run('pactl', 'info', timeout=4)
     if code:
-        return 'yok'
+        return 'unavailable'
     return 'pipewire' if 'on PipeWire' in info else 'pulseaudio'
 
 
 def unit_states():
     states = {}
     for unit in PA_UNITS + PW_UNITS:
-        states[unit] = run('systemctl', '--user', 'is-enabled', unit)[1] or 'bilinmiyor'
+        states[unit] = run('systemctl', '--user', 'is-enabled', unit)[1] or 'unknown'
     return states
 
 
@@ -120,20 +120,20 @@ def _apply(target):
 def switch(target, left=LEFT, right=RIGHT, log=print):
     """Sunucuyu değiştirir. Başarısızsa önceki sunucuya geri döner ve RuntimeError verir."""
     if target not in ('pulseaudio', 'pipewire'):
-        raise ValueError('Sunucu "pulseaudio" veya "pipewire" olmalı.')
+        raise ValueError('Server must be "pulseaudio" or "pipewire".')
     before = current()
     if before == target:
-        return f'Zaten {target} çalışıyor.'
+        return f'{target} is already running.'
     if target == 'pulseaudio':
         _write_default_pa(left, right)
-    log(f'{before} -> {target} geçiliyor. Ses birkaç saniye kesilecek.')
+    log(f'Switching from {before} to {target}. Audio will pause for a few seconds.')
     _apply(target)
     devices = {left, right} | ({'combined'} if target == 'pulseaudio' else set())
     if _wait(target, devices):
         run('systemctl', '--user', 'try-restart', 'spotify-autoeq.service')
-        return f'{target} çalışıyor; laptop, HDMI ve combined çıkışları hazır.'
+        return f'{target} is running. Laptop, HDMI and combined outputs are ready.'
     found = sorted(_sinks())
-    log(f'{target} beklenen çıkışlarla açılmadı ({found}). {before} geri yükleniyor.')
+    log(f'{target} started without the expected outputs ({found}). Restoring {before}.')
     _apply(before if before in ('pulseaudio', 'pipewire') else 'pipewire')
     _wait(before, set(), 15)
-    raise RuntimeError(f'{target} açılamadı, {before} geri yüklendi. Bulunan çıkışlar: {found}')
+    raise RuntimeError(f'Could not start {target}. Restored {before}. Outputs found: {found}')

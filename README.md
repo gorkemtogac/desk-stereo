@@ -18,7 +18,7 @@ The laptop speakers become the left channel, the monitor speakers the right one.
 - **Microphone calibration** and **stem separation** with Demucs (optional).
 - **Switch between PulseAudio and PipeWire** from the app.
 
-The interface is in Turkish.
+The interface is in English.
 
 ## Requirements
 
@@ -45,8 +45,8 @@ cd desk-stereo
 desk-stereo           # or ~/.local/bin/desk-stereo
 ```
 
-Outputs are detected automatically (first analog output on the left, first HDMI output on the right) and can be changed under **Teknik rider → Cihazlar**.
-Press **Başlat** to start and **Durdur ve geri dön** to restore your previous audio setup.
+Outputs are detected automatically (first analog output on the left, first HDMI output on the right) and can be changed under **Setup → Devices**.
+Press **Start** to enable Desk Stereo and **Stop and restore** to restore your previous audio setup.
 
 ## Song-aware EQ (optional)
 

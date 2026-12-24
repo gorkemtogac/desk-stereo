@@ -29,16 +29,16 @@ def analyze(recording, plan):
     failed = {'valid': False, 'reason': '', 'difference_ms': None,
               'suggested_left_delay_ms': 0., 'suggested_right_delay_ms': 0., 'repeats': []}
     if recording.ndim != 1 or len(recording) < len(reference) or not np.all(np.isfinite(recording)):
-        return dict(failed, reason='Kayıt kısa veya geçersiz.')
+        return dict(failed, reason='Recording too short or invalid.')
     if np.max(np.abs(recording)) >= .995:
-        return dict(failed, reason='Mikrofon kaydı kırpılmış. Mikrofon kazancını azaltın.')
+        return dict(failed, reason='Microphone recording clipped. Lower the mic gain.')
     energy = np.dot(reference, reference)
     correlation = np.abs(correlate(recording, reference, mode='valid', method='fft')) / energy
     # A long leading capture buffer is allowed. Identify a full schedule, not merely
     # the loudest isolated reflection. Candidate origins are first-channel peaks.
     peaks, properties = find_peaks(correlation, distance=max(1, int(.12 * rate)), height=max(.003, np.max(correlation) * .12))
     if len(peaks) < len(plan['events']):
-        return dict(failed, reason='Yeterli sayıda ölçüm darbesi bulunamadı. Sinyal zayıf veya kayıt eksik.')
+        return dict(failed, reason='Too few measurement pulses detected. The signal is weak or the recording is incomplete.')
     radius = int(.12 * rate)
     first = plan['events'][0]['sample']
     candidates = peaks[:min(len(peaks), 12)] - first
@@ -57,7 +57,7 @@ def analyze(recording, plan):
         center = origin + event['sample']
         lo, hi = max(0, center-radius), min(len(correlation), center+radius)
         if hi <= lo:
-            return dict(failed, reason='Kayıtta ölçümün sonu eksik.')
+            return dict(failed, reason='The end of the measurement is missing.')
         window = correlation[lo:hi]
         index = int(np.argmax(window)) + lo
         amplitude = float(correlation[index])
@@ -66,20 +66,20 @@ def analyze(recording, plan):
         competitors[max(0,index-lo-exclusion):min(len(window),index-lo+exclusion)] = 0
         background = float(np.median(window)) + 1e-12
         if amplitude < .003 or amplitude / background < 12:
-            reasons.append('Sinyal/gürültü oranı yetersiz.')
+            reasons.append('Signal-to-noise ratio too low.')
         earlier = window[:max(0, index-lo-exclusion)]
         dominant_late = len(earlier) and np.max(earlier) > amplitude * .2
         if np.max(competitors) > amplitude * .65 or dominant_late:
-            reasons.append('Güçlü yansıma veya belirsiz varış zamanı.')
+            reasons.append('Strong reflection or unclear arrival time.')
         key = (event['repeat'], event['channel'])
         arrivals[key] = index - event['sample']
         amplitudes[key] = amplitude
     differences = np.array([(arrivals[(i,1)]-arrivals[(i,0)]) * 1000 / rate for i in range(plan['repeats'])])
     levels = np.array([20*np.log10(max(amplitudes[(i,1)],1e-12)/max(amplitudes[(i,0)],1e-12)) for i in range(plan['repeats'])])
     if np.ptp(differences) > 1.5:
-        reasons.append('Tekrarlar arası zaman farkı tutarsız.')
+        reasons.append('Timing varies between repeats.')
     if np.ptp(levels) > 3:
-        reasons.append('Tekrarlar arası seviye tutarsız.')
+        reasons.append('Level varies between repeats.')
     difference = float(np.median(differences))
     result = {'valid': not reasons, 'reason': ' '.join(dict.fromkeys(reasons)),
               'difference_ms': difference,
@@ -92,8 +92,8 @@ def analyze(recording, plan):
               'drift_ms': float(differences[-1]-differences[0]),
               'repeats': differences.tolist()}
     if result['valid']:
-        early = 'Laptop' if difference > 0 else 'Monitör'
-        result['message'] = f'{early} yaklaşık {abs(difference):.2f} ms erken. Önerilen ek gecikme {abs(difference):.2f} ms.'
+        early = 'Laptop' if difference > 0 else 'Monitor'
+        result['message'] = f'{early} is about {abs(difference):.2f} ms early. Add {abs(difference):.2f} ms of delay.'
     else:
-        result['message'] = result['reason'] + ' Eski ayar korundu.'
+        result['message'] = result['reason'] + ' Previous settings kept.'
     return result

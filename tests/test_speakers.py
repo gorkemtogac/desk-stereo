@@ -61,7 +61,7 @@ class SpeakerMeasurementTests(unittest.TestCase):
         loud = record(self.audio, noise=3.0)
         noisy = speakers.analyze(loud / (np.max(np.abs(loud)) * 1.05), self.plan)
         self.assertFalse(noisy['valid'])
-        self.assertIn('gürültü', noisy['reason'])
+        self.assertIn('noise', noisy['reason'])
         clipped = speakers.analyze(np.clip(record(self.audio) * 40, -1, 1), self.plan)
         self.assertFalse(clipped['valid'])
         silent = speakers.analyze(np.zeros(len(self.audio) + RATE), self.plan)
@@ -70,7 +70,7 @@ class SpeakerMeasurementTests(unittest.TestCase):
     def test_internal_mic_warning(self):
         r = speakers.analyze(record(self.audio), self.plan, internal_mic=True)
         self.assertTrue(r['warnings'])
-        self.assertIn('Dahili', r['message'])
+        self.assertIn('built-in', r['message'])
 
 
 class BassManagementDSPTests(unittest.TestCase):

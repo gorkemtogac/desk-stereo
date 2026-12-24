@@ -32,14 +32,14 @@ def players():
 
 def route_label(sink, desk_input, left=LEFT, right=RIGHT):
     if desk_input and sink == desk_input:
-        return 'Desk Stereo • sol laptop / sağ monitör', True
+        return 'Desk Stereo • laptop left / monitor right', True
     if sink and sink.startswith('desk_input_'):
-        return 'Desk Stereo (eski oturum)', True
+        return 'Desk Stereo (old session)', True
     return {
-        'combined': 'combined • iki cihaza aynı stereo',
-        left: 'Yalnız laptop',
-        right: 'Yalnız monitör',
-    }.get(sink, sink or 'Bağlı değil'), False
+        'combined': 'combined • stereo on both devices',
+        left: 'Laptop only',
+        right: 'Monitor only',
+    }.get(sink, sink or 'Disconnected'), False
 
 
 def collect(desk_input='', active=False, sinks=None, inputs=None, mpris=None, left=LEFT, right=RIGHT):
@@ -50,7 +50,7 @@ def collect(desk_input='', active=False, sinks=None, inputs=None, mpris=None, le
     rows = []
     for stream in inputs:
         props = stream.get('properties', {})
-        app = str(props.get('application.name', '') or props.get('application.process.binary', '') or 'Bilinmeyen')
+        app = str(props.get('application.name', '') or props.get('application.process.binary', '') or 'Unknown')
         if not user_stream(stream) or app.lower() in SYSTEM_APPS:
             continue
         key = app.lower().split()[0]
@@ -61,16 +61,16 @@ def collect(desk_input='', active=False, sinks=None, inputs=None, mpris=None, le
         else:
             title = str(props.get('media.name', ''))
         if player and player['status']:
-            state = {'Playing': 'Çalıyor', 'Paused': 'Duraklatıldı', 'Stopped': 'Durdu'}.get(player['status'], player['status'])
+            state = {'Playing': 'Playing', 'Paused': 'Paused', 'Stopped': 'Stopped'}.get(player['status'], player['status'])
         else:
-            state = 'Duraklatıldı' if corked else 'Çalıyor'
+            state = 'Paused' if corked else 'Playing'
         if stream.get('mute'):
-            state += ' • sessiz'
+            state += ' • muted'
         sink = names.get(stream.get('sink'))
         label, on_desk = route_label(sink, desk_input, left, right)
         warning = bool(active and not on_desk and not corked)
-        shown = 'Desk Stereo oynatıcı' if app.lower() == 'desk stereo local player' else (app[:1].upper() + app[1:] if app.islower() else app)
+        shown = 'Desk Stereo player' if app.lower() == 'desk stereo local player' else (app[:1].upper() + app[1:] if app.islower() else app)
         rows.append({'index': stream.get('index'), 'app': shown,
                      'title': title[:120], 'state': state, 'route': label, 'sink': sink or '', 'on_desk': on_desk, 'warning': warning})
-    rows.sort(key=lambda r: (r['state'] != 'Çalıyor', r['app'].lower()))
+    rows.sort(key=lambda r: (r['state'] != 'Playing', r['app'].lower()))
     return rows

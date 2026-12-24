@@ -45,10 +45,10 @@ class Library:
 
     def profile_for(self, artist, title, kind):
         if kind == 'episode':
-            return self.mapper.podcast_profile, (), 'podcast bölümü', False
+            return self.mapper.podcast_profile, (), 'podcast episode', False
         rule = self.mapper.override_for(artist, title)
         if rule:
-            return rule, (), 'elle kural', False
+            return rule, (), 'manual rule', False
         resolution = self.resolver.resolve_detailed(artist, title)
         return self.mapper.map_genres(resolution.genres), resolution.genres, resolution.source, resolution.cached
 
@@ -108,7 +108,7 @@ class SongEQ:
         self.lock = threading.Lock()
         self._status = {'enabled': False, 'available': None, 'player': '', 'artist': '', 'title': '',
                         'genres': [], 'source': '', 'cached': False, 'profile': '', 'preamp_db': 0.0,
-                        'message': 'Şarkıya göre EQ kapalı.'}
+                        'message': 'Song-aware EQ is off.'}
         self.current = None
         self.pending = None
 
@@ -130,11 +130,11 @@ class SongEQ:
                 self._set(available=True)
             except Exception as error:  # spotify-autoeq yok ya da yapılandırması bozuk
                 self._set(available=False, enabled=False,
-                          message=f'spotify-autoeq kütüphanesi yüklenemedi: {error}')
+                          message=f'Could not load spotify-autoeq: {error}')
                 return False
         self.stop_event = threading.Event()   # eski iş parçacığı kendi (kurulu) olayını görür
         self.current = None
-        self._set(enabled=True, message='Çalan şarkı bekleniyor…')
+        self._set(enabled=True, message='Waiting for a song…')
         self.thread = threading.Thread(target=self._loop, args=(self.stop_event,), daemon=True)
         self.thread.start()
         return True
@@ -146,7 +146,7 @@ class SongEQ:
             self.thread.join(3)
         self.thread = None
         self.current = None
-        self._set(enabled=False, message='Şarkıya göre EQ kapalı.')
+        self._set(enabled=False, message='Song-aware EQ is off.')
 
     def pick(self, rows):
         """Önce çalan Spotify, sonra çalan diğer çalar."""
@@ -164,7 +164,7 @@ class SongEQ:
         if key == self.current:
             return None
         if row['kind'] == 'ad':
-            self._set(player=row['player'], artist='', title='Reklam', message='Reklam: EQ değiştirilmedi.')
+            self._set(player=row['player'], artist='', title='Ad', message='Ad playing. EQ unchanged.')
             return None
         now = self.clock()
         if self.pending is None or self.pending[0] != key:
@@ -175,21 +175,21 @@ class SongEQ:
         self.pending = None
         self.current = key
         self._set(player=row['player'], artist=row['artist'], title=row['title'],
-                  message='Tür aranıyor…')
+                  message='Looking up genre…')
         try:
             profile, genres, source, cached = self.library.profile_for(row['artist'], row['title'], row['kind'])
         except Exception as error:
-            profile, genres, source, cached = 'Flat', (), f'hata: {error}', False
+            profile, genres, source, cached = 'Flat', (), f'error: {error}', False
         if generation != self.generation:     # arama sürerken kapatıldı
             return None
         gains = self.library.profiles.get(profile) or self.library.profiles.get('Flat') or ()
         bands = profile_bands(gains, self.library.frequencies, self.library.q)
         preamp = preamp_for(bands)
         self.apply(profile, bands, preamp)
-        genre_text = ', '.join(genres[:3]) if genres else 'tür bulunamadı'
+        genre_text = ', '.join(genres[:3]) if genres else 'genre not found'
         self._set(profile=profile, genres=list(genres), source=source or 'none', cached=bool(cached),
                   preamp_db=preamp,
-                  message=f"{profile} · {genre_text}" + (' (önbellek)' if cached else ''))
+                  message=f"{profile} · {genre_text}" + (' (cached)' if cached else ''))
         return profile
 
     def _loop(self, stop_event):
@@ -198,5 +198,5 @@ class SongEQ:
             try:
                 self.step()
             except Exception as error:
-                self._set(message=f'Şarkıya göre EQ hatası: {error}')
+                self._set(message=f'Song-aware EQ error: {error}')
             sleep(POLL / 3)

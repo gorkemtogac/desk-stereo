@@ -161,9 +161,9 @@ def analyze(recording, plan, internal_mic=False):
     rate = plan['rate']
     failed = {'valid': False, 'kind': 'speakers'}
     if len(recording) < plan['events'][-1]['sample'] or not np.all(np.isfinite(recording)):
-        return dict(failed, reason='Kayıt kısa veya geçersiz.', message='Kayıt kısa veya geçersiz. Eski ayar korundu.')
+        return dict(failed, reason='Recording too short or invalid.', message='Recording too short or invalid. Previous settings kept.')
     if np.max(np.abs(recording)) >= .99:
-        return dict(failed, reason='Mikrofon kaydı kırpılmış.', message='Mikrofon kaydı kırpılmış. Mikrofon kazancını veya ana seviyeyi azaltın. Eski ayar korundu.')
+        return dict(failed, reason='Microphone recording clipped.', message='Microphone recording clipped. Lower the mic gain or master level. Previous settings kept.')
     _, inverse = build_sweep(rate)
     irs = fftconvolve(recording, inverse, mode='full')
     n = plan['sweep_samples']
@@ -171,7 +171,7 @@ def analyze(recording, plan, internal_mic=False):
     first = plan['events'][0]['sample'] + n - 1
     search = irs[first:first + int(1.5 * rate)]
     if not len(search):
-        return dict(failed, reason='Kayıt eksik.', message='Kayıt eksik. Eski ayar korundu.')
+        return dict(failed, reason='Incomplete recording.', message='Incomplete recording. Previous settings kept.')
     # İki cihazın tepe noktaları da aynı gecikme aralığında olmalı: her olay için ara, medyanı al.
     offsets = []
     for event in plan['events']:
@@ -192,13 +192,13 @@ def analyze(recording, plan, internal_mic=False):
         snrs.append(float(snr))
         curves[event['channel']].append(response_from_ir(ir[max(0, peak - int(.01 * rate)):], rate))
     if min(snrs) < 25:
-        reasons.append(f'Sinyal/gürültü oranı düşük ({min(snrs):.0f} dB, en az 25 dB gerekli). Ortamı sessizleştirin veya seviyeyi artırın.')
+        reasons.append(f'Low signal-to-noise ratio ({min(snrs):.0f} dB, minimum 25 dB). Reduce background noise or raise the level.')
     span = (GRID >= 100) & (GRID <= 10000)
-    for channel, title in ((0, 'Laptop'), (1, 'Monitör')):
+    for channel, title in ((0, 'Laptop'), (1, 'Monitor')):
         a, b = curves[channel][0], curves[channel][-1]
         spread = float(np.sqrt(np.mean(((a - np.mean(a[span])) - (b - np.mean(b[span])))[span] ** 2)))
         if spread > 3:
-            reasons.append(f'{title} için tekrarlar tutarsız ({spread:.1f} dB). Ölçüm sırasında kimse konuşmasın, mikrofon oynamasın.')
+            reasons.append(f'{title} measurements vary by {spread:.1f} dB. Keep quiet and hold the mic still.')
     result = {'kind': 'speakers', 'valid': not reasons, 'reason': ' '.join(reasons), 'snr_db': snrs,
               'grid_hz': GRID.round(1).tolist()}
     sides = {}
@@ -216,22 +216,22 @@ def analyze(recording, plan, internal_mic=False):
     result['bass'] = bass_plan(sides['left']['low_hz'], sides['right']['low_hz'])
     warnings = []
     if internal_mic:
-        warnings.append('Dahili laptop mikrofonu dinleme noktasında değildir; laptop tarafı olduğundan güçlü ölçülür. '
-                        'Mümkünse harici/USB mikrofonu sandalyeye koyun.')
+        warnings.append('The built-in mic is closer to the laptop than the listening position, so the laptop will measure louder. '
+                        'If possible, place an external or USB mic at your seat.')
     result['warnings'] = warnings
     if result['valid']:
         bass = result['bass']
-        names = {'left': 'laptop', 'right': 'monitör'}
-        text = [f"Laptop {sides['left']['low_hz']:.0f} Hz, monitör {sides['right']['low_hz']:.0f} Hz altında zayıflıyor (−10 dB)."]
+        names = {'left': 'laptop', 'right': 'monitor'}
+        text = [f"Bass roll-off (−10 dB): laptop {sides['left']['low_hz']:.0f} Hz, monitor {sides['right']['low_hz']:.0f} Hz."]
         if bass['bass_to']:
             weak = 'right' if bass['bass_to'] == 'left' else 'left'
-            text.append(f"{bass['crossover_hz']:.0f} Hz altındaki bas {names[weak]}tan {names[bass['bass_to']]}e aktarılacak.")
+            text.append(f"Bass below {bass['crossover_hz']:.0f} Hz will go from the {names[weak]} to the {names[bass['bass_to']]}.")
         else:
-            text.append('İki cihazın bas sınırı yakın; bas aktarımı gerekmiyor.')
+            text.append('Both devices have similar bass limits. No bass routing needed.')
         for side in ('left', 'right'):
             info = sides[side]
-            text.append(f"{names[side].capitalize()}: {len(info['bands'])} bant düzeltme, kalan sapma ±{info['residual_rms_db']:.1f} dB (rms).")
+            text.append(f"{names[side].capitalize()}: {len(info['bands'])} EQ bands, residual error ±{info['residual_rms_db']:.1f} dB (RMS).")
         result['message'] = ' '.join(text + warnings)
     else:
-        result['message'] = result['reason'] + ' Eski ayar korundu.'
+        result['message'] = result['reason'] + ' Previous settings kept.'
     return result

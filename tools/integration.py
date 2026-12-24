@@ -50,7 +50,7 @@ def engine_checks(root, targets, ids, pactl, pcm, cleanup):
         subprocess.run(["pacat", *pcm], input=np.asarray(samples, dtype="<f4").tobytes(),
                        check=True, timeout=12)
 
-    wait_for(lambda: sink_of_player() == left, "Eski uygulama akışı başlamadı.")
+    wait_for(lambda: sink_of_player() == left, "Existing app stream did not start.")
     engine = Engine(root / "engine")
     cleanup.callback(engine.close)
     # Arayüz start() çağrısını kısa ömürlü bir iş parçacığında yapar; işçi bundan sonra da yaşamalı.
@@ -60,10 +60,10 @@ def engine_checks(root, targets, ids, pactl, pcm, cleanup):
     starter.join()
     time.sleep(1.5)
     if not (engine.worker and engine.worker.is_alive()):
-        raise RuntimeError("İş parçacığından başlatılan DSP işçisi kapandı: " + engine.status)
-    print("İş parçacığından başlatılan DSP işçisi 1,5 sn sonra çalışıyor.")
+        raise RuntimeError("DSP worker launched from a thread exited: " + engine.status)
+    print("DSP worker launched from a thread is running after 1.5 s.")
     desk = engine.routing.input_name
-    wait_for(lambda: sink_of_player() == desk, "Çalan müzik uygulaması sanal girişe taşınmadı.")
+    wait_for(lambda: sink_of_player() == desk, "Playing app did not move to the virtual input.")
     engine.update({"master": 1.0})
     monitors = [(record("engine-" + label, dev), tone, other)
                 for dev, label, tone, other in ((left, "laptop", 480, 1360), (right, "hdmi", 1360, 480))]
@@ -97,7 +97,7 @@ def engine_checks(root, targets, ids, pactl, pcm, cleanup):
         score = signal.fftconvolve(raw, marker[::-1], mode="valid")
         found, _ = signal.find_peaks(score, distance=RATE // 4, height=np.max(score) * .25)
         if len(found) != 6:
-            raise RuntimeError(f"{path} {channel} için altı darbeden {len(found)} tanındı.")
+            raise RuntimeError(f"{path} {channel}: detected {len(found)} of six pulses.")
         return found
 
     def delay_change(left_times, right_times):
@@ -107,18 +107,18 @@ def engine_checks(root, targets, ids, pactl, pcm, cleanup):
     bus = recs[2][0]
     exact = delay_change(peaks(bus, 0), peaks(bus, 1))
     endpoints = delay_change(peaks(recs[0][0], 0), peaks(recs[1][0], 0))
-    print(f"25 ms değişiklik: DSP bus {exact:.3f} ms; iki uçta {endpoints:.3f} ms")
+    print(f"25 ms change: DSP bus {exact:.3f} ms, endpoints {endpoints:.3f} ms")
     if abs(exact - 25) > .1 or abs(endpoints - 25) > 6:
-        raise RuntimeError("Kayıtta beklenen gecikme değişimi ölçülmedi.")
+        raise RuntimeError("Expected delay change missing from recording.")
 
     for _ in range(2):
         pactl("unload-module", ids[right])
         wait_for(lambda: pactl("get-default-sink") == left and sink_of_player() == left,
-                 "HDMI kaybında laptop stereo seçilmedi.")
+                 "Laptop stereo was not selected after HDMI disconnect.")
         ids[right] = pactl("load-module", "module-null-sink", f"sink_name={right}",
                            "channels=2", "rate=48000", "format=float32le")
         wait_for(lambda: pactl("get-default-sink") == desk and sink_of_player() == desk,
-                 "HDMI dönüşünde masa profili kurulmadı.")
+                 "Desk profile was not restored after HDMI reconnect.")
     engine.set_profile("combined")
     assert pactl("get-default-sink") == "combined"
     engine.set_profile("laptop")
@@ -127,16 +127,16 @@ def engine_checks(root, targets, ids, pactl, pcm, cleanup):
     assert pactl("get-default-sink") == desk
     engine.stop()
     assert pactl("get-default-sink") == "combined"
-    assert sink_of_player() == left, "Uygulamanın özgün laptop tercihi geri gelmedi."
+    assert sink_of_player() == left, "Original laptop output preference was not restored."
 
     failure = Routing(root / "failure")
-    with patch.object(failure, "_connect", side_effect=RuntimeError("Test hatası")):
+    with patch.object(failure, "_connect", side_effect=RuntimeError("Test error")):
         try:
             failure.start(left, right)
         except RuntimeError as error:
-            assert str(error) == "Test hatası"
+            assert str(error) == "Test error"
         else:
-            raise RuntimeError("Başlatma hatası bekleniyordu.")
+            raise RuntimeError("Expected a startup error.")
     modules = pactl("list", "short", "modules")
     assert "desk_input_" not in modules and "desk_bus_" not in modules
     assert any(line.startswith(combined + "\t") and "sink_name=combined" in line
@@ -155,10 +155,10 @@ def engine_checks(root, targets, ids, pactl, pcm, cleanup):
     engine.start(left, right)
     other = pactl("load-module", "module-null-sink", "sink_name=external_headset")
     pactl("set-default-sink", "external_headset")
-    wait_for(lambda: "Sistem" in engine.routing.snapshot()["status"], "Haricî çıkış tercihi korunmadı.")
+    wait_for(lambda: "System" in engine.routing.snapshot()["status"], "External output selection was not preserved.")
     engine.stop()
     assert pactl("get-default-sink") == "external_headset"
     pactl("unload-module", other)
-    print("Çökme kurtarması ve kullanıcının haricî çıkış seçimi geçti.")
-    print("Çalan akış, 2 HDMI sök/tak, profil geçişleri, varsayılan ve akış geri yükleme, "
-          "başlatma hata temizliği geçti.")
+    print("Crash recovery and external output selection passed.")
+    print("Passed: active stream, two HDMI reconnects, profile switches, default and stream restoration, "
+          "and startup failure cleanup.")

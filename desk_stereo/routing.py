@@ -139,7 +139,7 @@ def write_pw_links(bus, left, right):
             break
         time.sleep(0.05)
     else:
-        raise RuntimeError("FL/FR bağlantı noktaları hazır değil; stereo aygıt profilini kontrol edin.")
+        raise RuntimeError("FL/FR ports not ready. Check the stereo device profile.")
     # Native links join both devices in a single clock domain of the graph.
     for src, dst in expected:
         command("pw-link", "-L", src, dst)
@@ -157,7 +157,7 @@ class Routing:
         self._sinks = []
         self._sources = []
         self._last_scan = 0
-        self._status = "Hazır"
+        self._status = "Ready"
         self._server = ""
         self._profile = "desk"
         self._external = False
@@ -180,7 +180,7 @@ class Routing:
                 if self.journal.exists():
                     data = json.loads(self.journal.read_text())
                     if not re.fullmatch(r"[0-9a-f]{12}", str(data.get("token", ""))):
-                        raise ValueError("Oturum kaydı okunamadı.")
+                        raise ValueError("Could not read session file.")
                     self._data = data
                     self.stop()
             finally:
@@ -195,7 +195,7 @@ class Routing:
         except BlockingIOError:
             lock.close()
             if required:
-                raise RuntimeError("Başka bir Desk Stereo oturumu çalışıyor.")
+                raise RuntimeError("Another Desk Stereo session is running.")
             return False
         self._lock_file = lock
         return True
@@ -237,7 +237,7 @@ class Routing:
     def start(self, left=None, right=None):
         with self.guard:
             if self._data:
-                raise RuntimeError("Ses oturumu zaten açık.")
+                raise RuntimeError("Audio session already open.")
             self._take_lock()
             try:
                 if self.journal.exists():
@@ -248,10 +248,10 @@ class Routing:
                 if left == right or any(not re.fullmatch(r"[a-zA-Z0-9_.:-]+", value)
                                         or value.startswith("desk_") or value == "combined"
                                         for value in (left, right)):
-                    raise ValueError("İki farklı stereo çıkış seçin.")
+                    raise ValueError("Select two different stereo outputs.")
                 devices = self._scan(True)
                 if left not in devices:
-                    raise ValueError(f"Laptop çıkışı bulunamadı: {left}")
+                    raise ValueError(f"Laptop output not found: {left}")
                 self.left_device, self.right_device = left, right
                 token = uuid.uuid4().hex[:12]
                 # Save ownership before the first server mutation, covering abrupt death.
@@ -268,7 +268,7 @@ class Routing:
                 self._external = False
                 if not unavailable(devices.get(right)) and not headphones(devices[left]):
                     self._connect()
-                self._status = "Ses motoru hazırlanıyor"
+                self._status = "Preparing audio engine"
                 return {"input": self.input_name, "bus": self.bus_name}
             except Exception:
                 if self._data:
@@ -357,7 +357,7 @@ class Routing:
     def activate(self):
         with self.guard:
             if not self._data:
-                raise RuntimeError("Ses oturumu açık değil.")
+                raise RuntimeError("No active audio session.")
             self._data["active"] = True
             self._external = False
             if not self._data.get("paused"):
@@ -368,7 +368,7 @@ class Routing:
     def set_profile(self, profile):
         with self.guard:
             if profile not in ("desk", "combined", "laptop"):
-                raise ValueError("Bilinmeyen ses profili.")
+                raise ValueError("Unknown audio profile.")
             old = self._profile
             self._profile = profile
             if self._data.get("active"):
@@ -401,26 +401,26 @@ class Routing:
         if self._external:
             if self._data["branches"]:
                 self._disconnect()
-            self._status = "Sistem çıkış seçimi korunuyor"
+            self._status = "System output selection preserved"
             return
         desk = self._profile == "desk"
         ready = not unavailable(devices.get(left)) and not unavailable(devices.get(right))
         headset = headphones(devices.get(left, {}))
         if self._profile == "combined":
             if "combined" not in devices:
-                raise RuntimeError("Mevcut combined çıkışı bulunamadı.")
-            target, status = "combined", "Mevcut combined çıkışı"
+                raise RuntimeError("No existing combined output found.")
+            target, status = "combined", "Existing combined output"
         elif not desk or not ready or headset:
             target, status = left, "Laptop stereo"
             if headset:
-                status = "Kulaklık stereo"
+                status = "Headphone stereo"
             elif desk and not ready:
-                status = "HDMI bekleniyor • laptop stereo"
+                status = "Waiting for HDMI • laptop stereo"
             if target not in devices:
                 target = self._data["previous"] if self._data["previous"] in devices else current
-                status = "Seçili çıkışlar bekleniyor"
+                status = "Waiting for selected outputs"
         else:
-            target, status = self.input_name, "Desk Stereo açık"
+            target, status = self.input_name, "Desk Stereo is on"
         if target == "combined":
             repair_combined()
         if target != self.input_name and self._data["branches"]:
@@ -489,7 +489,7 @@ class Routing:
             resume_services(self._data.get("paused"))
             self.journal.unlink(missing_ok=True)
             self._data = {}
-            self._status = "Kapalı"
+            self._status = "Off"
             self._last_scan = 0
             self._unlock()
 

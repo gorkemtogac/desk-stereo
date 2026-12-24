@@ -46,7 +46,7 @@ class Label:
     set_text = set_label
 
 
-@unittest.skipIf(gtk_ui is None, 'GTK4/libadwaita yok')
+@unittest.skipIf(gtk_ui is None, 'GTK4/libadwaita unavailable')
 class HandlerTests(unittest.TestCase):
     def window(self):
         mixer = FakeMixer()
@@ -80,10 +80,10 @@ class HandlerTests(unittest.TestCase):
         w, mixer, _ = self.window()
         w.toggle_play()
         self.assertFalse(mixer.paused)
-        self.assertEqual(w.play_button.text, 'Duraklat')
+        self.assertEqual(w.play_button.text, 'Pause')
         w.toggle_play()
         self.assertTrue(mixer.paused)
-        self.assertEqual(w.play_button.text, 'Oynat')
+        self.assertEqual(w.play_button.text, 'Play')
 
     def test_drag_grabs_the_right_mark_and_front_is_louder(self):
         w, mixer, errors = self.window()

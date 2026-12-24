@@ -20,7 +20,7 @@ class FakeLibrary:
     def profile_for(self, artist, title, kind):
         self.calls.append((artist, title, kind))
         if kind == 'episode':
-            return 'Podcast', (), 'podcast bölümü', False
+            return 'Podcast', (), 'podcast episode', False
         return ('Rock', ('hard rock',), 'deezer', False) if artist == 'Band' else ('Flat', (), 'none', False)
 
 
@@ -70,7 +70,7 @@ class SongEQTests(unittest.TestCase):
 
     def test_ad_leaves_eq_and_episode_gets_podcast(self):
         self.settle()
-        self.rows = [track(kind='ad', artist='', title='Reklam')]
+        self.rows = [track(kind='ad', artist='', title='Ad')]
         self.assertIsNone(self.settle())
         self.assertEqual(len(self.applied), 1)
         self.rows = [track(artist='Host', title='Bölüm 3', kind='episode')]
@@ -124,7 +124,7 @@ class SongEQTests(unittest.TestCase):
         song = songeq.SongEQ(lambda *a: None, library_factory=broken, reader=lambda: [])
         self.assertFalse(song.start())
         self.assertFalse(song.status()['enabled'])
-        self.assertIn('yüklenemedi', song.status()['message'])
+        self.assertIn('Could not load', song.status()['message'])
 
     def test_preamp_matches_real_peak(self):
         bands = songeq.profile_bands(ROCK, FREQS, 1.41)

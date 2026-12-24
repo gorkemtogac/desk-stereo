@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+[project]
+name = "desk-stereo"
+version = "0.1.0"
+description = "Turn a Linux laptop and an HDMI monitor into a desk stereo system"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.21", "scipy>=1.8"]
+[project.scripts]
+desk-stereo = "desk_stereo.__main__:main"
+[tool.setuptools.packages.find]
+include = ["desk_stereo*"]

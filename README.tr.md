@@ -1,5 +1,7 @@
 # Desk Stereo
 
+> Bu proje vibe coding ile yapıldı, sorun çıkabilir. Ses deneyimimi arttırdığı için severek paylaşıyorum.
+
 **Linux'ta laptop ve HDMI monitörü masa boyunda tek bir stereo sisteme dönüştürür.**
 Laptop hoparlörü sol, monitör hoparlörü sağ kanal olur.
 

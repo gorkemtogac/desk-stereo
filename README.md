@@ -1,5 +1,7 @@
 # Desk Stereo
 
+> This project was built by vibe coding, so you may run into problems. I'm sharing it because it improved my listening experience and I enjoy using it.
+
 **Turn a Linux laptop and an HDMI monitor into one desk-sized stereo system.**
 The laptop speakers become the left channel, the monitor speakers the right one.
 

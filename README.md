@@ -17,6 +17,7 @@ The laptop speakers become the left channel, the monitor speakers the right one.
 - **Song-aware EQ**: detects the genre of the playing track and applies a matching profile (optional, see below).
 - **Now playing** view showing which app plays what, and through which output.
 - **HDMI hot-plug recovery**: audio falls back to the laptop and returns when the monitor is back.
+- **Sync guard**: if PulseAudio lets one speaker drift behind (growing latency after underruns), the output or its loopback is restarted automatically. You may hear a short gap.
 - **Microphone calibration** and **stem separation** with Demucs (optional).
 - **Switch between PulseAudio and PipeWire** from the app.
 

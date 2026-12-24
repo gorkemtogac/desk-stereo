@@ -17,6 +17,7 @@ Laptop hoparlörü sol, monitör hoparlörü sağ kanal olur.
 - **Song-aware EQ**: çalan şarkının türünü bulup uygun profili uygular (isteğe bağlı)
 - **Now playing**: hangi uygulama ne çalıyor, ses hangi çıkıştan gidiyor
 - **HDMI sök-tak kurtarması**: ses laptopa geçer, monitör gelince geri döner
+- **Senkron koruması**: PulseAudio bir hoparlörü geride bırakırsa (underrun sonrası büyüyen gecikme) çıkış ya da aktarım kanalı otomatik yenilenir. Kısa bir ses boşluğu duyulabilir.
 - İsteğe bağlı **mikrofonla kalibrasyon** ve Demucs ile **enstrüman ayırma**
 - Uygulama içinden **PulseAudio ↔ PipeWire** geçişi
 

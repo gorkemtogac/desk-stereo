@@ -92,6 +92,66 @@ def repair_combined():
                     f"sink={sink}", "channels=2", "channel_map=front-left,front-right", "remix=no",
                     "latency_msec=60", "adjust_time=1", "source_dont_move=true", "sink_dont_move=true")
 
+class LatencyGuard:
+    """PulseAudio raises latency after underruns and never lowers it, which puts the two
+    speakers out of sync. A stuck sink is suspended and resumed; a swollen loopback
+    (which keeps its delay even after its sink recovers) is recreated."""
+    SLACK_US, EVERY, COOLDOWN = 60_000, 5, 60
+
+    def __init__(self, clock=time.monotonic):
+        self.clock = clock
+        self._checked = 0.0
+        self._strikes = {}
+        self._reset = {}
+
+    def due(self):
+        return self.clock() - self._checked >= self.EVERY
+
+    def check(self, sinks, names, inputs=()):
+        if not self.due():
+            return
+        self._checked = now = self.clock()
+        for sink in sinks:
+            name, latency = sink.get("name", ""), sink.get("latency") or {}
+            if name not in names or not name.startswith("alsa_output."):
+                continue
+            excess = latency.get("actual", 0) - latency.get("configured", 0)
+            if self._stuck(name, excess, now):
+                command("pactl", "suspend-sink", name, "1")
+                try:
+                    time.sleep(0.5)
+                finally:
+                    command("pactl", "suspend-sink", name, "0")
+        if inputs:
+            self._check_loopbacks(inputs, names, now)
+
+    def _check_loopbacks(self, inputs, names, now):
+        delay = {str(row.get("owner_module")):
+                 row.get("buffer_latency_usec", 0) + row.get("sink_latency_usec", 0) for row in inputs}
+        for row in command("pactl", "list", "short", "modules").splitlines():
+            columns = row.split("\t")
+            if len(columns) < 3 or columns[1] != "module-loopback" or columns[0] not in delay:
+                continue
+            args = columns[2].split()
+            options = dict(arg.split("=", 1) for arg in args if "=" in arg)
+            if options.get("sink") not in names:
+                continue
+            excess = delay[columns[0]] - int(options.get("latency_msec", 200)) * 1000
+            if self._stuck(columns[2], excess, now):
+                command("pactl", "unload-module", columns[0])
+                command("pactl", "load-module", "module-loopback", *args)
+
+    def _stuck(self, key, excess, now):
+        """True when a repair is due: too slow twice in a row and not repaired recently."""
+        if excess <= self.SLACK_US:
+            self._strikes[key] = 0
+            return False
+        self._strikes[key] = self._strikes.get(key, 0) + 1
+        if self._strikes[key] < 2 or now - self._reset.get(key, -self.COOLDOWN) < self.COOLDOWN:
+            return False
+        self._strikes[key], self._reset[key] = 0, now
+        return True
+
 def atomic_json(path, data):
     tmp = path.with_suffix(".tmp")
     with tmp.open("w") as output:
@@ -152,6 +212,7 @@ class Routing:
         self.journal = self.directory / "routing-session.json"
         self.devices_file = self.directory / "routing-devices.json"
         self.guard = threading.RLock()
+        self._latency = LatencyGuard()
         self._lock_file = None
         self._data = {}
         self._sinks = []
@@ -443,6 +504,21 @@ class Routing:
             if self._data.get("active") and time.monotonic() - self._last_tick >= 1:
                 self._last_tick = time.monotonic()
                 self._apply_profile()
+                self._guard_latency()
+
+    def _guard_latency(self):
+        # PipeWire manages latency itself; the creeping watermark is PulseAudio behaviour.
+        if self._data.get("pw") or not self._latency.due():
+            return
+        try:
+            self._latency.check(pulse_list("sinks"), (self._data["left"], self._data["right"]),
+                                pulse_list("sink-inputs"))
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            pass  # an optional repair must not stop routing
+        except RuntimeError:
+            # A branch may have been unloaded but not reloaded: rebuild on the next tick.
+            self._disconnect()
+            self._data["selected"] = ""
 
     def stop(self):
         with self.guard:
